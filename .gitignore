@@ -1,0 +1,25 @@
+# Build output
+**/bin/
+**/obj/
+**/publish/
+
+# IDE and user settings
+.vs/
+.vscode/
+*.user
+*.suo
+*.rsuser
+*.zip
+
+# Local logs and temporary files
+*.log
+*.tmp
+work/tmp/
+
+# Generated MonoGame content
+outputs/BedwarsGame/Content/bin/
+outputs/BedwarsGame/Content/obj/
+
+# OS metadata
+.DS_Store
+Thumbs.db

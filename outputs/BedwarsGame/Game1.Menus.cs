@@ -1,0 +1,1853 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Media;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+
+namespace BedwarsGame;
+
+public partial class Game1 : Game
+{
+    private void UpdateMainMenu(GameTime gameTime, KeyboardState keyboard, MouseState mouse)
+    {
+        float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        if (_menuStatusTimer > 0f)
+        {
+            _menuStatusTimer = Math.Max(0f, _menuStatusTimer - dt);
+        }
+
+        _menuBlinkTimer += dt;
+        _menuAnimationTime += dt;
+        _menuBackgroundFade = MathHelper.Clamp(_menuBackgroundFade + dt * 1.5f, 0f, 1f);
+        Vector2 targetParallax = new(
+            (mouse.X - ScreenWidth / 2f) / (ScreenWidth / 2f) * 20f,
+            (mouse.Y - ScreenHeight / 2f) / (ScreenHeight / 2f) * 12f);
+        _menuBackgroundParallax = Vector2.Lerp(
+            _menuBackgroundParallax,
+            targetParallax,
+            MathHelper.Clamp(dt * 5f, 0f, 1f));
+        if (_menuPage == MenuPage.CampaignWarehouse)
+        {
+            UpdateCampaignWarehouse(keyboard, mouse);
+            return;
+        }
+        if (_menuPage == MenuPage.CampaignFactionSelect)
+        {
+            UpdateCampaignFactionSelect(keyboard, mouse);
+            return;
+        }
+        if (_menuPage == MenuPage.CampaignTasks)
+        {
+            UpdateCampaignTasks(keyboard, mouse);
+            return;
+        }
+        if (_menuPage == MenuPage.CampaignMapSelect)
+        {
+            UpdateCampaignMapSelect(keyboard, mouse);
+            return;
+        }
+        if (_menuPage == MenuPage.CampaignMerchants)
+        {
+            UpdateCampaignMerchants(keyboard, mouse);
+            return;
+        }
+
+        List<MenuItem> items = GetMenuItems();
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        if (_isEditingLanAddress)
+        {
+            if (WasPressed(keyboard, Keys.Enter) || WasPressed(keyboard, Keys.Escape))
+            {
+                FinishLanAddressEditing();
+            }
+            return;
+        }
+
+        if (_isEditingPlayerName)
+        {
+            if (WasPressed(keyboard, Keys.Enter) || WasPressed(keyboard, Keys.Escape))
+            {
+                FinishPlayerNameEditing();
+            }
+            return;
+        }
+
+        int previousSelection = _menuSelection;
+        bool keyboardChanged = false;
+        if (WasPressed(keyboard, Keys.W) || WasPressed(keyboard, Keys.Up))
+        {
+            _menuSelection = (_menuSelection - 1 + items.Count) % items.Count;
+            keyboardChanged = true;
+        }
+        else if (WasPressed(keyboard, Keys.S) || WasPressed(keyboard, Keys.Down))
+        {
+            _menuSelection = (_menuSelection + 1) % items.Count;
+            keyboardChanged = true;
+        }
+
+        _menuSelection = Math.Clamp(_menuSelection, 0, items.Count - 1);
+
+        Point mousePosition = new(mouse.X, mouse.Y);
+        bool mouseMoved = mouse.X != _previousMouse.X || mouse.Y != _previousMouse.Y;
+        int hoveredItem = -1;
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (GetMenuItemBounds(i).Contains(mousePosition))
+            {
+                hoveredItem = i;
+                break;
+            }
+        }
+
+        if (hoveredItem >= 0 && !keyboardChanged && mouseMoved)
+        {
+            _menuSelection = hoveredItem;
+        }
+
+        bool mouseOnPlayerNameBox = _menuPage == MenuPage.Settings &&
+                                    UpdateSettingsHover(mousePosition, false, ref _menuSelection);
+        Rectangle lanAddressBox = GetLanAddressBoxBounds();
+        bool mouseOnLanAddressBox = _menuPage == MenuPage.LanJoin &&
+                                    lanAddressBox.Contains(mousePosition);
+        Rectangle campaignQuickButton = GetCampaignQuickButtonBounds();
+        bool mouseOnCampaignQuickButton = _menuPage == MenuPage.Root &&
+                                          campaignQuickButton.Contains(mousePosition);
+        if (mouseOnLanAddressBox)
+        {
+            _menuSelection = 1;
+        }
+
+        if (_menuSelection != previousSelection)
+        {
+            MenuAudio.PlayMove();
+        }
+
+        bool campaignQuickActivated =
+            _menuPage == MenuPage.Root &&
+            (WasPressed(keyboard, Keys.C) ||
+             (mouseOnCampaignQuickButton &&
+              mouse.LeftButton == ButtonState.Pressed &&
+              _previousMouse.LeftButton == ButtonState.Released));
+        if (campaignQuickActivated)
+        {
+            MenuAudio.PlayConfirm();
+            OpenMenuPage(MenuPage.CampaignFactionSelect);
+            return;
+        }
+
+        if (_menuPage == MenuPage.Settings &&
+            UpdateSettingsInputs(keyboard, mouse, _menuSelection, false))
+        {
+            return;
+        }
+
+        bool mouseActivated = hoveredItem >= 0 &&
+                              mouse.LeftButton == ButtonState.Pressed &&
+                              _previousMouse.LeftButton == ButtonState.Released;
+        bool playerNameBoxClicked = mouseOnPlayerNameBox &&
+                                    mouse.LeftButton == ButtonState.Pressed &&
+                                    _previousMouse.LeftButton == ButtonState.Released;
+        bool lanAddressBoxClicked = mouseOnLanAddressBox &&
+                                    mouse.LeftButton == ButtonState.Pressed &&
+                                    _previousMouse.LeftButton == ButtonState.Released;
+
+        if (playerNameBoxClicked)
+        {
+            StartPlayerNameEditing();
+            MenuAudio.PlayConfirm();
+            return;
+        }
+
+        if (lanAddressBoxClicked)
+        {
+            StartLanAddressEditing();
+            MenuAudio.PlayConfirm();
+            return;
+        }
+
+        if (WasPressed(keyboard, Keys.Enter) || mouseActivated)
+        {
+            MenuAudio.PlayConfirm();
+            items[_menuSelection].Activate();
+            return;
+        }
+
+        if (WasPressed(keyboard, Keys.Escape))
+        {
+            if (_menuPage == MenuPage.Root)
+            {
+                MenuAudio.PlayBack();
+                Exit();
+            }
+            else
+            {
+                MenuAudio.PlayBack();
+                MenuPage destination = _menuPage switch
+                {
+                    MenuPage.CampaignChapterSelect =>
+                        CampaignRegistry.GetCampaigns().Count > 1
+                            ? MenuPage.CampaignSelect
+                            : MenuPage.CampaignMenu,
+                    MenuPage.CampaignSelect => MenuPage.CampaignMenu,
+                    MenuPage.CampaignMenu => MenuPage.Root,
+                    _ => MenuPage.Root
+                };
+                OpenMenuPage(destination);
+            }
+        }
+    }
+
+    private List<MenuItem> GetMenuItems()
+    {
+        return _menuPage switch
+        {
+            MenuPage.Root => new List<MenuItem>
+            {
+                new("开始游戏", "选择地图风格，然后进入单人起床战争。", () => OpenMenuPage(MenuPage.MapSelect)),
+                new("多人联机", "创建或加入局域网房间，主机选择地图、难度和队伍，空位由 AI 补齐。", () => OpenMenuPage(MenuPage.Multiplayer)),
+                new("设置", "调整背景音乐、菜单音效、界面透明度和玩家名称。", () => OpenMenuPage(MenuPage.Settings)),
+                new("操作说明", "查看目标、资源、信标、间谍和战斗道具说明。", () => OpenMenuPage(MenuPage.Help)),
+                new("退出游戏", "关闭游戏。", Exit)
+            },
+            MenuPage.MapSelect => new List<MenuItem>
+            {
+                new(MapTheme.Name(MapStyle.Meadow), MapTheme.Description(MapStyle.Meadow), () => SelectMap(MapStyle.Meadow)),
+                new(MapTheme.Name(MapStyle.Desert), MapTheme.Description(MapStyle.Desert), () => SelectMap(MapStyle.Desert)),
+                new(MapTheme.Name(MapStyle.Frozen), MapTheme.Description(MapStyle.Frozen), () => SelectMap(MapStyle.Frozen)),
+                new(MapTheme.Name(MapStyle.Nether), MapTheme.Description(MapStyle.Nether), () => SelectMap(MapStyle.Nether)),
+                new("返回主菜单", "回到模式选择。", () => OpenMenuPage(MenuPage.Root))
+            },
+            MenuPage.DifficultySelect => new List<MenuItem>
+            {
+                new("简单", DifficultyInfo.Description(GameDifficulty.Easy), () => SelectDifficulty(GameDifficulty.Easy)),
+                new("困难", DifficultyInfo.Description(GameDifficulty.Hard), () => SelectDifficulty(GameDifficulty.Hard)),
+                new("返回地图选择", "重新选择地图。", () => OpenMenuPage(MenuPage.MapSelect))
+            },
+            MenuPage.TeamSelect => new List<MenuItem>
+            {
+                new("加入红队", "红队基地位于左上角，队伍颜色鲜明，适合快速辨认。", () => StartMatch(TeamColor.Red)),
+                new("加入蓝队", "蓝队基地位于右上角，适合从右侧发起进攻。", () => StartMatch(TeamColor.Blue)),
+                new("加入绿队", "绿队基地位于左下角，适合控制中岛南部入口。", () => StartMatch(TeamColor.Green)),
+                new("加入黄队", "黄队基地位于右下角，适合快速争夺中央资源。", () => StartMatch(TeamColor.Yellow)),
+                new("返回难度选择", "重新选择游戏难度。", () => OpenMenuPage(MenuPage.DifficultySelect))
+            },
+            MenuPage.CampaignFactionSelect => new List<MenuItem>
+            {
+                new("清算者", string.Empty, () => SelectCampaignFaction(RaidFaction.Auditors)),
+                new("福瑞卫队", string.Empty, () => SelectCampaignFaction(RaidFaction.FurryGuard)),
+                new("拾荒者", string.Empty, () => SelectCampaignFaction(RaidFaction.Scavengers)),
+                new("返回", string.Empty, () => OpenMenuPage(MenuPage.Root))
+            },
+            MenuPage.CampaignMenu => BuildCampaignMainMenuItems(),
+            MenuPage.CampaignSelect => BuildCampaignMenuItems(),
+            MenuPage.CampaignChapterSelect => BuildCampaignChapterMenuItems(),
+            MenuPage.CampaignTasks => BuildCampaignTasksFallbackItems(),
+            MenuPage.CampaignMapSelect => BuildCampaignMapFallbackItems(),
+            MenuPage.CampaignBriefing => BuildCampaignBriefingMenuItems(),
+            MenuPage.CampaignWarehouse => BuildCampaignWarehouseMenuItems(),
+            MenuPage.CampaignMerchants => new List<MenuItem>
+            {
+                new("返回战役菜单", string.Empty, () => OpenMenuPage(MenuPage.CampaignMenu))
+            },
+            MenuPage.Multiplayer => new List<MenuItem>
+            {
+                new("创建局域网房间", "作为主机启动房间，自动监听 TCP 25565 端口。", StartLanHost),
+                new("加入局域网房间", "输入主机 IP 地址并连接到局域网房间。", () => OpenMenuPage(MenuPage.LanJoin)),
+                new("联机说明", "支持局域网房间、队伍选择、AI 补位以及移动、战斗、物品、方块、信标和界面同步。", () => ShowMenuStatus("主机监听 TCP 25565，客户端输入并接收主机快照")),
+                new("返回主菜单", "回到模式选择。", () => OpenMenuPage(MenuPage.Root))
+            },
+            MenuPage.LanJoin => new List<MenuItem>
+            {
+                new("连接主机", "连接到上方输入框中显示的 IP 地址。", StartLanClient),
+                new("编辑主机地址", "点击地址框或按回车编辑主机 IP。", StartLanAddressEditing),
+                new("返回多人联机", "回到多人联机菜单。", () => OpenMenuPage(MenuPage.Multiplayer))
+            },
+            MenuPage.Settings => new List<MenuItem>
+            {
+                new("音乐音量 " + MathF.Round(_musicVolume * 100f) + "%", "按 A / D 或左 / 右方向键调整，按回车切换静音。", ToggleMute),
+                new("菜单音效 " + MathF.Round(_menuSoundVolume * 100f) + "%", "按 A / D 或左 / 右方向键调整，按回车切换静音。", ToggleMenuSoundMute),
+                new("界面透明度 " + MathF.Round(_hudOpacity * 100f) + "%", "调整局内 HUD 和功能面板背景的透明度。", () => SetHudOpacity(_hudOpacity > 0.25f ? 0.25f : 1f)),
+                new("玩家名称：" + _playerName, "按回车开始编辑；直接输入新名称，退格删除，回车确认，Esc 结束编辑。", StartPlayerNameEditing),
+                new("主菜单背景：" + (_menuBackgroundEnabled ? "开启" : "关闭"), "切换主菜单的背景图片；关闭后使用主题空岛背景。", ToggleMenuBackground),
+                new("返回主菜单", "保存当前会话设置并返回。", () => OpenMenuPage(MenuPage.Root))
+            },
+            MenuPage.Help => new List<MenuItem>
+            {
+                new("新手教程", "进入分步教学，学习资源、商店、搭桥、信标和重生点。", StartTutorial),
+                new("核心目标", "摧毁敌方床，阻止敌人重生；最终只剩一支队伍时获胜。", () => ShowMenuStatus("保护自己的床，同时寻找进攻机会")),
+                new("生存与资源", "基地和中岛会提供铁、金、钻石，可在商店购买装备和战斗道具。", () => ShowMenuStatus("资源达到阈值后可以存入队伍仓库")),
+                new("信标系统", "部署信标、设置重生点、回城、干扰和抢夺敌方信标，形成突袭路线。", () => ShowMenuStatus("基地传送器可快速抵达可用的己方信标")),
+                new("间谍系统", "购买敌方伪装潜入敌营，识破器可以反制间谍，目击者会揭穿攻击行为。", () => ShowMenuStatus("反制道具只能对显示为队友的目标使用")),
+                new("返回主菜单", "回到主菜单。", () => OpenMenuPage(MenuPage.Root))
+            },
+            _ => new List<MenuItem>()
+        };
+    }
+
+    private void UpdatePauseMenu(GameTime gameTime, KeyboardState keyboard, MouseState mouse)
+    {
+        float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        _menuBlinkTimer += dt;
+        if (_pauseStatusTimer > 0f)
+        {
+            _pauseStatusTimer = Math.Max(0f, _pauseStatusTimer - dt);
+        }
+
+        List<MenuItem> items = GetPauseItems();
+        if (_isEditingPlayerName)
+        {
+            if (WasPressed(keyboard, Keys.Enter) || WasPressed(keyboard, Keys.Escape))
+            {
+                FinishPlayerNameEditing();
+            }
+            return;
+        }
+
+        int previousSelection = _pauseSelection;
+
+        if (WasPressed(keyboard, Keys.W) || WasPressed(keyboard, Keys.Up))
+        {
+            _pauseSelection = (_pauseSelection - 1 + items.Count) % items.Count;
+        }
+        else if (WasPressed(keyboard, Keys.S) || WasPressed(keyboard, Keys.Down))
+        {
+            _pauseSelection = (_pauseSelection + 1) % items.Count;
+        }
+
+        _pauseSelection = Math.Clamp(_pauseSelection, 0, items.Count - 1);
+        Point mousePosition = new(mouse.X, mouse.Y);
+        bool mouseMoved = mouse.X != _previousMouse.X || mouse.Y != _previousMouse.Y;
+        int hoveredItem = -1;
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (GetPauseItemBounds(_pausePage, i).Contains(mousePosition))
+            {
+                hoveredItem = i;
+                break;
+            }
+        }
+
+        if (hoveredItem >= 0 && mouseMoved)
+        {
+            _pauseSelection = hoveredItem;
+        }
+
+        bool mouseOnPlayerNameBox = _pausePage == PausePage.Settings &&
+                                    UpdateSettingsHover(mousePosition, true, ref _pauseSelection);
+
+        if (_pauseSelection != previousSelection)
+        {
+            MenuAudio.PlayMove();
+        }
+
+        if (_pausePage == PausePage.Settings &&
+            UpdateSettingsInputs(keyboard, mouse, _pauseSelection, true))
+        {
+            return;
+        }
+
+        if (WasPressed(keyboard, Keys.Escape))
+        {
+            MenuAudio.PlayBack();
+            if (_pausePage == PausePage.Settings)
+            {
+                _pausePage = PausePage.Root;
+                _pauseSelection = 0;
+            }
+            else
+            {
+                _world.Ui = UiMode.None;
+            }
+            return;
+        }
+
+        bool nameBoxClicked = mouseOnPlayerNameBox &&
+                              mouse.LeftButton == ButtonState.Pressed &&
+                              _previousMouse.LeftButton == ButtonState.Released;
+        if (nameBoxClicked)
+        {
+            StartPlayerNameEditing();
+            MenuAudio.PlayConfirm();
+            return;
+        }
+
+        bool mouseActivated = hoveredItem >= 0 &&
+                              mouse.LeftButton == ButtonState.Pressed &&
+                              _previousMouse.LeftButton == ButtonState.Released;
+        if (WasPressed(keyboard, Keys.Enter) || mouseActivated)
+        {
+            MenuAudio.PlayConfirm();
+            items[_pauseSelection].Activate();
+        }
+    }
+
+    private List<MenuItem> GetPauseItems()
+    {
+        if (_pausePage == PausePage.Settings)
+        {
+            return new List<MenuItem>
+            {
+                new("音乐音量 " + MathF.Round(_musicVolume * 100f) + "%", string.Empty, ToggleMute),
+                new("菜单音效 " + MathF.Round(_menuSoundVolume * 100f) + "%", string.Empty, ToggleMenuSoundMute),
+                new("界面透明度 " + MathF.Round(_hudOpacity * 100f) + "%", string.Empty, () => SetHudOpacity(_hudOpacity > 0.25f ? 0.25f : 1f)),
+                new("玩家名称：" + _playerName, string.Empty, StartPlayerNameEditing),
+                new("主菜单背景：" + (_menuBackgroundEnabled ? "开启" : "关闭"), string.Empty, ToggleMenuBackground),
+                new("返回暂停菜单", string.Empty, () =>
+                {
+                    _pausePage = PausePage.Root;
+                    _pauseSelection = 0;
+                })
+            };
+        }
+
+        return new List<MenuItem>
+        {
+            new("继续游戏", string.Empty, () => _world.Ui = UiMode.None),
+            new("设置", string.Empty, () =>
+            {
+                _pausePage = PausePage.Settings;
+                _pauseSelection = 0;
+            }),
+            new("重新开始", string.Empty, RestartCurrentMatch),
+            new("返回主菜单", string.Empty, ReturnToMainMenu),
+            new("退出游戏", string.Empty, Exit)
+        };
+    }
+
+    private void RestartCurrentMatch()
+    {
+        if (_campaignRaid.IsActive)
+        {
+            ReturnToMainMenu();
+            OpenMenuPage(MenuPage.CampaignMenu);
+            return;
+        }
+
+        _world.StartGame(
+            _world.SessionType,
+            _world.SelectedPlayerTeam,
+            _playerName,
+            _world.SelectedMapStyle,
+            difficulty: _difficulty);
+        _spectatorPromptHidden = false;
+        _freeCamera = false;
+    }
+
+    private void OpenMenuPage(MenuPage page)
+    {
+        bool enteringRoot = page == MenuPage.Root && _menuPage != MenuPage.Root;
+        _menuPage = page;
+        _menuSelection = 0;
+        _menuStatus = string.Empty;
+        _menuStatusTimer = 0f;
+        if (page == MenuPage.CampaignWarehouse)
+        {
+            _campaignWarehouseBuyOpen = false;
+            _campaignWarehouseDragging = false;
+            _campaignWarehouseDragSlot = -1;
+            _campaignWarehouseDragVariant = -1;
+        }
+        if (page == MenuPage.CampaignFactionSelect)
+        {
+            _menuSelection = _activeCampaignFaction switch
+            {
+                RaidFaction.FurryGuard => 1,
+                RaidFaction.Scavengers => 2,
+                _ => 0
+            };
+        }
+        if (page == MenuPage.CampaignMerchants)
+        {
+            _campaignMerchantSelection = _activeCampaignFaction == RaidFaction.FurryGuard
+                ? (int)CampaignMerchantType.Supplier
+                : (int)CampaignMerchantType.BlackMarket;
+            _campaignMerchantOfferSelection = 0;
+        }
+        if (enteringRoot)
+        {
+            SelectRandomMenuBackground();
+        }
+    }
+
+    private void StartMatch(TeamColor team)
+    {
+        FinishPlayerNameEditing();
+        _world.StartGame(
+            GameSessionType.SinglePlayer,
+            team,
+            _playerName,
+            _selectedMapStyle,
+            difficulty: _difficulty);
+        _spectatorPromptHidden = false;
+        _freeCamera = false;
+        ApplyMusicVolume();
+    }
+
+    private void StartTutorial()
+    {
+        FinishPlayerNameEditing();
+        _world.StartGame(
+            GameSessionType.Tutorial,
+            TeamColor.Red,
+            _playerName,
+            MapStyle.Meadow,
+            difficulty: GameDifficulty.Easy);
+        _tutorialStep = TutorialStep.ReachGenerator;
+        _tutorialBeaconCount = _world.Beacons.Count(b => b.Team == TeamColor.Red);
+        _tutorialStepFlashTimer = 0f;
+        _spectatorPromptHidden = false;
+        _freeCamera = false;
+        ApplyMusicVolume();
+    }
+
+    private void UpdateTutorial(GameTime gameTime, KeyboardState keyboard)
+    {
+        float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        if (_tutorialStepFlashTimer > 0f)
+        {
+            _tutorialStepFlashTimer = Math.Max(0f, _tutorialStepFlashTimer - dt);
+        }
+
+        Player player = _world.Controlled;
+        bool advance = false;
+        switch (_tutorialStep)
+        {
+            case TutorialStep.ReachGenerator:
+                advance = Vector2.DistanceSquared(player.Position, _world.BaseGenerators[player.Team]) <= 110f * 110f &&
+                          player.Iron >= 3;
+                break;
+            case TutorialStep.BuyBlocks:
+                advance = player.Blocks > 0;
+                break;
+            case TutorialStep.PlaceBridge:
+                advance = _world.Pieces.Count(piece => piece.IsPlaced && piece.Team == player.Team) >= 5;
+                break;
+            case TutorialStep.BuySword:
+                advance = player.SwordLevel >= 1;
+                break;
+            case TutorialStep.DefeatDummy:
+                advance = _world.TrainingDummy != null && !_world.TrainingDummy.Alive;
+                break;
+            case TutorialStep.BuyDisguise:
+                advance = player.DisguiseTeam >= 0 && player.IsDisguised;
+                break;
+            case TutorialStep.BuySpyDetector:
+                advance = player.SpyDetectorUses > 0;
+                break;
+            case TutorialStep.DetectSpy:
+                advance = _world.TrainingSpy != null && _world.TrainingSpy.CannotHide;
+                break;
+            case TutorialStep.BuyBeaconKit:
+                advance = player.BeaconKits > 0;
+                break;
+            case TutorialStep.DeployBeacon:
+                advance = _world.Beacons.Count(beacon => beacon.Team == player.Team) > _tutorialBeaconCount;
+                break;
+            case TutorialStep.SetRespawn:
+                advance = player.RespawnBeaconId >= 0;
+                break;
+            case TutorialStep.DestroyTrainingBed:
+                advance = _world.TrainingBedDestroyed;
+                break;
+            case TutorialStep.Complete:
+                if (WasPressed(keyboard, Keys.Enter))
+                {
+                    ReturnToMainMenu();
+                }
+                return;
+        }
+
+        if (advance)
+        {
+            _tutorialStep = (TutorialStep)((int)_tutorialStep + 1);
+            _tutorialStepFlashTimer = 1.8f;
+            MenuAudio.PlayConfirm();
+        }
+    }
+
+    private string GetTutorialObjective()
+    {
+        return _tutorialStep switch
+        {
+            TutorialStep.ReachGenerator => "前往基地资源点，收集至少 3 个铁。",
+            TutorialStep.BuyBlocks => "靠近基地商店，使用 6 铁购买 32 个方块。",
+            TutorialStep.PlaceBridge => "按 F 放置至少 5 个方块，搭桥抵达右侧训练平台。",
+            TutorialStep.BuySword => "收集 10 铁，在商店购买石剑 Lv1。",
+            TutorialStep.DefeatDummy => "使用石剑击败训练平台上的假人。",
+            TutorialStep.BuyDisguise => "收集 10 金，在商店购买任意敌方队伍伪装。",
+            TutorialStep.BuySpyDetector => "收集 8 金，在商店购买间谍识破器。",
+            TutorialStep.DetectSpy => "切换到识破器，攻击伪装成红队的训练间谍。",
+            TutorialStep.BuyBeaconKit => "继续收集 6 铁，并购买一个信标工具包。",
+            TutorialStep.DeployBeacon => "按 B 在安全位置部署信标，等待它激活。",
+            TutorialStep.SetRespawn => "靠近信标按 E，在信标界面设置重生点。",
+            TutorialStep.DestroyTrainingBed => "用剑摧毁训练平台上的敌方床。",
+            TutorialStep.Complete => "教程完成：击败敌方队伍，按回车返回主菜单。",
+            _ => string.Empty
+        };
+    }
+
+    private string GetTutorialHint()
+    {
+        return _tutorialStep switch
+        {
+            TutorialStep.ReachGenerator => "资源点在基地下方，站在两格资源平台内会自动获得资源。",
+            TutorialStep.BuyBlocks => "靠近商店按 E 打开界面，也可以直接用鼠标点击商品。",
+            TutorialStep.PlaceBridge => "可以长按 F 连续铺设方块，按空格挥剑可以拆开自己放错的方块。",
+            TutorialStep.BuySword => "石剑能提高攻击伤害，购买后会自动装备剑特效。",
+            TutorialStep.DefeatDummy => "靠近假人后按空格或鼠标左键连续攻击。",
+            TutorialStep.BuyDisguise => "伪装会让你显示为敌方颜色，并免疫该队伍的伤害。",
+            TutorialStep.BuySpyDetector => "识破器不造成伤害，只能用来检查显示为队友的目标。",
+            TutorialStep.DetectSpy => "按 2 手持识破器，靠近训练间谍后按空格或鼠标左键。",
+            TutorialStep.BuyBeaconKit => "重新站回基地资源点补充铁，然后到商店第二项购买信标工具包。",
+            TutorialStep.DeployBeacon => "信标部署需要 3 秒，激活后会生成醒目光柱。",
+            TutorialStep.SetRespawn => "信标界面第一项就是设置重生点。",
+            TutorialStep.DestroyTrainingBed => "床被摧毁后敌方不能重生，全部成员被淘汰即可获胜。",
+            TutorialStep.Complete => "胜利条件：摧毁敌床并淘汰全队，或在最终决战中成为最后一队。",
+            _ => string.Empty
+        };
+    }
+
+    private void SelectMap(MapStyle mapStyle)
+    {
+        _selectedMapStyle = mapStyle;
+        OpenMenuPage(MenuPage.DifficultySelect);
+    }
+
+    private void SelectDifficulty(GameDifficulty difficulty)
+    {
+        _difficulty = difficulty;
+        OpenMenuPage(MenuPage.TeamSelect);
+    }
+
+    private void ReturnToMainMenu()
+    {
+        StopLanSession();
+        _campaignRaid.Stop();
+        _campaignPauseOpen = false;
+        _campaignBackpackOpen = false;
+        _campaignMapOverlayOpen = false;
+        _campaignTaskOverlayOpen = false;
+        _world.ReturnToMenu();
+        _freeCamera = false;
+        _spectatorPromptHidden = false;
+        _selectedCampaign = null;
+        OpenMenuPage(MenuPage.Root);
+        _currentMusicIndex = -1;
+        MediaPlayer.IsRepeating = false;
+        PlayMenuMusic();
+        ApplyMusicVolume();
+    }
+
+    private void ToggleMute()
+    {
+        _musicVolume = _musicVolume > 0f ? 0f : 0.4f;
+        ApplyMusicVolume();
+    }
+
+    private void ToggleMenuSoundMute()
+    {
+        SetMenuSoundVolume(_menuSoundVolume > 0f ? 0f : 0.6f);
+    }
+
+    private void SetMenuSoundVolume(float value, bool playSound = true)
+    {
+        _menuSoundVolume = MathHelper.Clamp(value, 0f, 1f);
+        MenuAudio.Volume = _menuSoundVolume;
+        if (playSound)
+        {
+            MenuAudio.PlayMove();
+        }
+    }
+
+    private void SetHudOpacity(float value, bool playSound = true)
+    {
+        _hudOpacity = MathHelper.Clamp(value, 0.25f, 1f);
+        if (playSound)
+        {
+            MenuAudio.PlayMove();
+        }
+    }
+
+    private bool UpdateSettingsHover(Point mousePosition, bool pauseMenu, ref int selection)
+    {
+        Rectangle musicSlider = GetSettingsSliderBounds(0, pauseMenu);
+        Rectangle menuSoundSlider = GetSettingsSliderBounds(1, pauseMenu);
+        Rectangle hudOpacitySlider = GetSettingsSliderBounds(2, pauseMenu);
+        Rectangle playerNameBox = pauseMenu
+            ? GetPausePlayerNameBoxBounds()
+            : GetPlayerNameBoxBounds();
+
+        bool mouseOnPlayerNameBox = playerNameBox.Contains(mousePosition);
+        if (musicSlider.Contains(mousePosition))
+        {
+            selection = 0;
+        }
+        else if (menuSoundSlider.Contains(mousePosition))
+        {
+            selection = 1;
+        }
+        else if (hudOpacitySlider.Contains(mousePosition))
+        {
+            selection = 2;
+        }
+        else if (mouseOnPlayerNameBox)
+        {
+            selection = 3;
+        }
+
+        return mouseOnPlayerNameBox;
+    }
+
+    private bool UpdateSettingsInputs(
+        KeyboardState keyboard,
+        MouseState mouse,
+        int selection,
+        bool pauseMenu)
+    {
+        if (selection == 0)
+        {
+            if (WasPressed(keyboard, Keys.A) || WasPressed(keyboard, Keys.Left))
+            {
+                _musicVolume = MathHelper.Clamp(_musicVolume - 0.1f, 0f, 1f);
+                ApplyMusicVolume();
+                MenuAudio.PlayMove();
+            }
+            else if (WasPressed(keyboard, Keys.D) || WasPressed(keyboard, Keys.Right))
+            {
+                _musicVolume = MathHelper.Clamp(_musicVolume + 0.1f, 0f, 1f);
+                ApplyMusicVolume();
+                MenuAudio.PlayMove();
+            }
+        }
+        else if (selection == 1)
+        {
+            if (WasPressed(keyboard, Keys.A) || WasPressed(keyboard, Keys.Left))
+            {
+                SetMenuSoundVolume(_menuSoundVolume - 0.1f);
+            }
+            else if (WasPressed(keyboard, Keys.D) || WasPressed(keyboard, Keys.Right))
+            {
+                SetMenuSoundVolume(_menuSoundVolume + 0.1f);
+            }
+        }
+        else if (selection == 2)
+        {
+            if (WasPressed(keyboard, Keys.A) || WasPressed(keyboard, Keys.Left))
+            {
+                SetHudOpacity(_hudOpacity - 0.1f);
+            }
+            else if (WasPressed(keyboard, Keys.D) || WasPressed(keyboard, Keys.Right))
+            {
+                SetHudOpacity(_hudOpacity + 0.1f);
+            }
+        }
+        else if (selection == 4)
+        {
+            if (WasPressed(keyboard, Keys.A) || WasPressed(keyboard, Keys.Left))
+            {
+                SetMenuBackgroundEnabled(false);
+            }
+            else if (WasPressed(keyboard, Keys.D) || WasPressed(keyboard, Keys.Right))
+            {
+                SetMenuBackgroundEnabled(true);
+            }
+        }
+
+        return UpdateSettingsSliderDrag(mouse, pauseMenu);
+    }
+
+    private bool UpdateSettingsSliderDrag(MouseState mouse, bool pauseMenu)
+    {
+        if (_draggingSettingsSlider >= 0)
+        {
+            if (mouse.LeftButton == ButtonState.Released)
+            {
+                _draggingSettingsSlider = -1;
+                return false;
+            }
+
+            ApplySettingsSliderFromMouse(_draggingSettingsSlider, mouse, pauseMenu, false);
+            return true;
+        }
+
+        if (!WasLeftMousePressed(mouse))
+        {
+            return false;
+        }
+
+        Point position = new(mouse.X, mouse.Y);
+        for (int slider = 0; slider < 3; slider++)
+        {
+            Rectangle bounds = GetSettingsSliderBounds(slider, pauseMenu);
+            Rectangle hitArea = bounds;
+            hitArea.Inflate(0, 8);
+            if (hitArea.Contains(position))
+            {
+                _draggingSettingsSlider = slider;
+                ApplySettingsSliderFromMouse(slider, mouse, pauseMenu, true);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void ApplySettingsSliderFromMouse(
+        int slider,
+        MouseState mouse,
+        bool pauseMenu,
+        bool playSound)
+    {
+        Rectangle bounds = GetSettingsSliderBounds(slider, pauseMenu);
+        float value = MathHelper.Clamp(
+            (mouse.X - bounds.X) / (float)bounds.Width,
+            0f,
+            1f);
+        if (slider == 0)
+        {
+            _musicVolume = value;
+            ApplyMusicVolume();
+            if (playSound)
+            {
+                MenuAudio.PlayMove();
+            }
+        }
+        else if (slider == 1)
+        {
+            SetMenuSoundVolume(value, playSound);
+        }
+        else
+        {
+            SetHudOpacity(value, playSound);
+        }
+    }
+
+    private static Rectangle GetSettingsSliderBounds(int slider, bool pauseMenu)
+    {
+        if (pauseMenu)
+        {
+            return slider switch
+            {
+                0 => GetPauseMusicSliderBounds(),
+                1 => GetPauseMenuSoundSliderBounds(),
+                _ => GetPauseHudOpacitySliderBounds()
+            };
+        }
+
+        return slider switch
+        {
+            0 => GetMusicSliderBounds(),
+            1 => GetMenuSoundSliderBounds(),
+            _ => GetHudOpacitySliderBounds()
+        };
+    }
+
+    private void DrawSettingsSlider(Rectangle bounds, float value, Color fillColor)
+    {
+        float clamped = MathHelper.Clamp(value, 0f, 1f);
+        _spriteBatch.Draw(_pixel, bounds, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.92f));
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, bounds.Width, 1), UiTheme.WithAlpha(UiTheme.Border, 0.75f));
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Bottom - 1, bounds.Width, 1), UiTheme.WithAlpha(UiTheme.Border, 0.75f));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(bounds.X, bounds.Y + 1, (int)(bounds.Width * clamped), Math.Max(1, bounds.Height - 2)),
+            fillColor);
+        int thumbX = bounds.X + (int)(bounds.Width * clamped);
+        thumbX = Math.Clamp(thumbX, bounds.X + 4, bounds.Right - 4);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(thumbX - 7, bounds.Y - 5, 14, bounds.Height + 10),
+            UiTheme.WithAlpha(UiTheme.VoidBlack, 0.92f));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(thumbX - 5, bounds.Y - 3, 10, bounds.Height + 6),
+            UiTheme.BoneWhite);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(thumbX - 2, bounds.Y, 4, bounds.Height),
+            fillColor);
+    }
+
+    private void ToggleMenuBackground()
+    {
+        SetMenuBackgroundEnabled(!_menuBackgroundEnabled);
+    }
+
+    private void SelectRandomMenuBackground()
+    {
+        if (_menuBackgrounds.Count == 0)
+        {
+            _menuBackground = null;
+            return;
+        }
+
+        _menuBackgroundFade = 0f;
+        if (_menuBackgrounds.Count == 1)
+        {
+            _menuBackground = _menuBackgrounds[0];
+            return;
+        }
+
+        var alternatives = _menuBackgrounds.Where(texture => texture != _menuBackground).ToList();
+        _menuBackground = alternatives[Random.Shared.Next(alternatives.Count)];
+    }
+
+    private void SetMenuBackgroundEnabled(bool enabled)
+    {
+        _menuBackgroundEnabled = enabled;
+        if (enabled)
+        {
+            _menuBackgroundFade = 0f;
+        }
+        MenuAudio.PlayMove();
+    }
+
+    private void ToggleDifficulty()
+    {
+        if (_lanClient)
+        {
+            return;
+        }
+
+        SetDifficulty(_difficulty == GameDifficulty.Easy
+            ? GameDifficulty.Hard
+            : GameDifficulty.Easy);
+    }
+
+    private void SetDifficulty(GameDifficulty difficulty)
+    {
+        if (_lanClient)
+        {
+            return;
+        }
+
+        _difficulty = difficulty;
+    }
+
+    private void StartPlayerNameEditing()
+    {
+        _isEditingPlayerName = true;
+        _menuBlinkTimer = 0f;
+        if (_world.Ui == UiMode.Pause)
+        {
+            ShowPauseStatus("正在编辑玩家名称，回车确认");
+        }
+        else
+        {
+            ShowMenuStatus("正在编辑玩家名称，回车确认");
+        }
+    }
+
+    private void FinishPlayerNameEditing()
+    {
+        _playerName = string.IsNullOrWhiteSpace(_playerName)
+            ? "玩家"
+            : _playerName.Trim();
+        if (_playerName.Length > 16)
+        {
+            _playerName = _playerName[..16];
+        }
+        _isEditingPlayerName = false;
+        if (_world.Mode == GameMode.Playing && _world.Ui == UiMode.Pause)
+        {
+            _world.Controlled.Name = _playerName;
+            ShowPauseStatus("玩家名称已保存：" + _playerName);
+        }
+        else
+        {
+            ShowMenuStatus("玩家名称已保存：" + _playerName);
+        }
+    }
+
+    private void ShowPauseStatus(string message)
+    {
+        _pauseStatus = message;
+        _pauseStatusTimer = 2.8f;
+    }
+
+    private void ApplyMusicVolume()
+    {
+        try
+        {
+            if (MediaPlayer.State != MediaState.Stopped)
+            {
+                MediaPlayer.Volume = _musicVolume;
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Game1] Failed to apply music volume: {ex.Message}");
+        }
+    }
+
+    private void ShowMenuStatus(string message)
+    {
+        _menuStatus = message;
+        _menuStatusTimer = 2.8f;
+    }
+
+    private void DrawPauseMenu()
+    {
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 0, ScreenWidth, ScreenHeight), UiTheme.WithAlpha(UiTheme.VoidBlack, 0.78f));
+        Rectangle panel = new(390, 60, 500, 620);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.96f);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 18, panel.Y + 10, panel.Width - 36, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.65f));
+        string title = _pausePage == PausePage.Root ? "游戏暂停" : "暂停设置";
+        _font.Draw(_spriteBatch, title, new Vector2(panel.Center.X, panel.Y + 42), 2.5f, UiTheme.BoneWhite, true, true);
+        _font.Draw(
+            _spriteBatch,
+            MapTheme.Name(_world.SelectedMapStyle) + " · " + TeamPalette.Name(_world.SelectedPlayerTeam) +
+            " · 难度：" + DifficultyInfo.Name(_world.Difficulty),
+            new Vector2(panel.Center.X, panel.Y + 92),
+            1.05f,
+            UiTheme.TextMuted,
+            true,
+            true);
+
+        if (_pausePage == PausePage.Settings)
+        {
+            _font.Draw(_spriteBatch, "音乐音量", new Vector2(panel.X + 80, panel.Y + 128), 1.05f, UiTheme.TextMuted, false, true);
+            Rectangle slider = GetPauseMusicSliderBounds();
+            DrawSettingsSlider(slider, _musicVolume, UiTheme.Green);
+
+            _font.Draw(_spriteBatch, "菜单音效", new Vector2(panel.X + 80, panel.Y + 182), 1.05f, UiTheme.TextMuted, false, true);
+            Rectangle menuSoundSlider = GetPauseMenuSoundSliderBounds();
+            DrawSettingsSlider(menuSoundSlider, _menuSoundVolume, UiTheme.SoulCyan);
+
+            _font.Draw(_spriteBatch, "界面透明度", new Vector2(panel.X + 80, panel.Y + 236), 1.05f, UiTheme.TextMuted, false, true);
+            Rectangle hudOpacitySlider = GetPauseHudOpacitySliderBounds();
+            DrawSettingsSlider(hudOpacitySlider, _hudOpacity, UiTheme.TarnishedGold);
+
+            _font.Draw(_spriteBatch, "玩家名称", new Vector2(panel.X + 80, panel.Y + 290), 1.05f, UiTheme.TextMuted, false, true);
+            Rectangle nameBox = GetPausePlayerNameBoxBounds();
+            Color border = _isEditingPlayerName ? UiTheme.SoulCyan : UiTheme.Border;
+            _spriteBatch.Draw(_pixel, nameBox, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.94f));
+            _spriteBatch.Draw(_pixel, new Rectangle(nameBox.X, nameBox.Y, nameBox.Width, 2), border);
+            _spriteBatch.Draw(_pixel, new Rectangle(nameBox.X, nameBox.Bottom - 2, nameBox.Width, 2), border);
+            _spriteBatch.Draw(_pixel, new Rectangle(nameBox.X, nameBox.Y, 2, nameBox.Height), border);
+            _spriteBatch.Draw(_pixel, new Rectangle(nameBox.Right - 2, nameBox.Y, 2, nameBox.Height), border);
+            string displayedName = _playerName;
+            if (_isEditingPlayerName && (int)(_menuBlinkTimer * 2f) % 2 == 0)
+            {
+                displayedName += "|";
+            }
+            _font.Draw(_spriteBatch, displayedName, new Vector2(nameBox.X + 12, nameBox.Y + 8), 1.05f, UiTheme.BoneWhite, false, false);
+        }
+
+        List<MenuItem> items = GetPauseItems();
+        for (int i = 0; i < items.Count; i++)
+        {
+            Rectangle bounds = GetPauseItemBounds(_pausePage, i);
+            bool selected = i == _pauseSelection;
+            Color accent = _pausePage == PausePage.Settings
+                ? i switch
+                {
+                    0 => UiTheme.Green,
+                    1 => UiTheme.SoulCyan,
+                    _ => UiTheme.TarnishedGold
+                }
+                : GetMenuAccent(i);
+            _uiSkin.DrawMenuItem(_spriteBatch, _pixel, bounds, selected, 0.96f);
+            if (selected)
+            {
+                _spriteBatch.Draw(
+                    _pixel,
+                    new Rectangle(bounds.X + 6, bounds.Y + 6, 3, Math.Max(4, bounds.Height - 12)),
+                    accent);
+            }
+            _font.Draw(_spriteBatch, items[i].Label, new Vector2(bounds.Center.X, bounds.Center.Y), selected ? 1.35f : 1.2f, selected ? UiTheme.BoneWhite : UiTheme.TextMuted, true, true);
+        }
+
+        string footer = _pausePage == PausePage.Root
+            ? "W / S 选择   回车确认   ESC 继续游戏"
+            : "W / S 选择   A / D 调整   ESC 返回";
+        _font.Draw(_spriteBatch, footer, new Vector2(panel.Center.X, panel.Bottom - 34), 0.95f, UiTheme.TextMuted, true, true);
+
+        if (_pauseStatusTimer > 0f)
+        {
+            float alpha = MathHelper.Clamp(_pauseStatusTimer, 0f, 1f);
+            _font.Draw(_spriteBatch, _pauseStatus, new Vector2(panel.Center.X, panel.Bottom - 14), 0.9f, UiTheme.WithAlpha(UiTheme.SoulCyan, alpha), true, true);
+        }
+    }
+
+    private void DrawLanLobby()
+    {
+        GraphicsDevice.Clear(UiTheme.VoidBlack);
+        _font.Draw(_spriteBatch, "局域网等待房间", new Vector2(ScreenWidth / 2f, 50f), 2.6f, UiTheme.BoneWhite, true, true);
+        _font.Draw(
+            _spriteBatch,
+            _lanHost ? "主机端口 25565" : "已连接到主机",
+            new Vector2(ScreenWidth / 2f, 90f),
+            1.0f,
+            UiTheme.SoulCyan,
+            true,
+            true);
+
+        Rectangle controlsPanel = new(150, 126, 520, 526);
+        Rectangle playersPanel = new(700, 126, 430, 526);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, controlsPanel, 0.96f);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, playersPanel, 0.96f);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(controlsPanel.X + 18, controlsPanel.Y + 10, controlsPanel.Width - 36, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.6f));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(playersPanel.X + 18, playersPanel.Y + 10, playersPanel.Width - 36, 2),
+            UiTheme.WithAlpha(UiTheme.SoulCyan, 0.6f));
+
+        List<MenuItem> items = GetLobbyItems();
+        for (int i = 0; i < items.Count; i++)
+        {
+            Rectangle bounds = GetLobbyItemBounds(i);
+            bool selected = i == _lobbySelection;
+            Color accent = TeamPalette.Color(_localLobbyTeam);
+            _uiSkin.DrawMenuItem(_spriteBatch, _pixel, bounds, selected, 0.96f);
+            if (selected)
+            {
+                _spriteBatch.Draw(
+                    _pixel,
+                    new Rectangle(bounds.X + 6, bounds.Y + 6, 3, Math.Max(4, bounds.Height - 12)),
+                    accent);
+            }
+            _font.Draw(_spriteBatch, items[i].Label, new Vector2(bounds.Center.X, bounds.Center.Y), selected ? 1.3f : 1.15f, selected ? UiTheme.BoneWhite : UiTheme.TextMuted, true, true);
+        }
+
+        _font.Draw(_spriteBatch, "玩家与 AI 配置", new Vector2(playersPanel.Center.X, playersPanel.Y + 28), 1.3f, UiTheme.TarnishedGold, true, true);
+        for (int i = 0; i < TeamPalette.All.Length; i++)
+        {
+            TeamColor team = TeamPalette.All[i];
+            List<LobbyPlayerMessage> humans = _lobbyPlayers.Values.Where(player => player.Team == team).ToList();
+            int aiCount = Math.Max(0, 4 - humans.Count);
+            int y = playersPanel.Y + 74 + i * 108;
+            Color color = TeamPalette.Color(team);
+            _font.Draw(_spriteBatch, TeamPalette.Name(team), new Vector2(playersPanel.X + 22, y), 1.15f, color, false, true);
+            _font.Draw(_spriteBatch, "AI " + aiCount + " 人", new Vector2(playersPanel.Right - 22, y), 0.95f, aiCount > 0 ? UiTheme.TextMuted : UiTheme.SoulCyan, true, true);
+
+            string names = humans.Count == 0
+                ? "暂无玩家"
+                : string.Join("  ", humans.Take(2).Select(player => player.Name.Length > 8 ? player.Name[..8] : player.Name));
+            if (humans.Count > 2)
+            {
+                names += "  +" + (humans.Count - 2);
+            }
+            _font.Draw(_spriteBatch, names, new Vector2(playersPanel.X + 22, y + 30), 0.85f, UiTheme.BoneWhite, false, true);
+        }
+
+        string footer = _lanHost
+            ? "W/S 选择   A/D 修改   Enter 确认   ESC 返回"
+            : "W/S 选择   A/D 更换队伍   ESC 返回";
+        _font.Draw(_spriteBatch, footer, new Vector2(ScreenWidth / 2f, 676f), 0.9f, UiTheme.TextMuted, true, true);
+    }
+
+    private void DrawMenuBackdrop()
+    {
+        Color sky = MapTheme.Sky(_selectedMapStyle);
+        Color island = MapTheme.Island(_selectedMapStyle);
+        Color mid = MapTheme.Mid(_selectedMapStyle);
+        Color accent = MapTheme.MidAccent(_selectedMapStyle);
+
+        const int bands = 20;
+        for (int i = 0; i < bands; i++)
+        {
+            float t = i / (bands - 1f);
+            Color band = Color.Lerp(
+                UiTheme.Mix(sky, UiTheme.Background, 0.28f),
+                UiTheme.Background,
+                t);
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(0, i * ScreenHeight / bands, ScreenWidth, ScreenHeight / bands + 1),
+                band);
+        }
+
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(0, 402, ScreenWidth, 2),
+            new Color(accent.R, accent.G, accent.B, (byte)42));
+        _spriteBatch.Draw(_pixel, new Rectangle(-80, 488, 390, 92), island * 0.32f);
+        _spriteBatch.Draw(_pixel, new Rectangle(1020, 456, 360, 112), island * 0.28f);
+        _spriteBatch.Draw(_pixel, new Rectangle(430, 536, 420, 84), island * 0.22f);
+        _spriteBatch.Draw(_pixel, new Rectangle(510, 500, 260, 52), mid * 0.26f);
+        _spriteBatch.Draw(_pixel, new Rectangle(570, 484, 140, 28), accent * 0.34f);
+        for (int i = 0; i < 16; i++)
+        {
+            float x = (i * 211f + _menuAnimationTime * (6f + i % 3 * 2f)) % ScreenWidth;
+            float y = (i * 109f + MathF.Sin(_menuAnimationTime * 0.2f + i) * 16f) % ScreenHeight;
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle((int)x, (int)y, 2, 2),
+                new Color(accent.R, accent.G, accent.B, (byte)24));
+        }
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 0, ScreenWidth, ScreenHeight), UiTheme.WithAlpha(UiTheme.VoidBlack, 0.48f));
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 34, ScreenWidth, 138), UiTheme.WithAlpha(UiTheme.VoidBlack, 0.56f));
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 170, ScreenWidth, 2), UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.22f));
+    }
+
+    private void DrawMenuImageBackdrop(Texture2D texture)
+    {
+        float coverScale = Math.Max(
+            ScreenWidth / (float)texture.Width,
+            ScreenHeight / (float)texture.Height);
+        float scale = coverScale * (1.075f + MathF.Sin(_menuAnimationTime * 0.16f) * 0.01f);
+        int width = (int)Math.Ceiling(texture.Width * scale);
+        int height = (int)Math.Ceiling(texture.Height * scale);
+        float driftX = MathF.Sin(_menuAnimationTime * 0.10f) * 14f;
+        float driftY = MathF.Cos(_menuAnimationTime * 0.08f) * 8f;
+        Rectangle destination = new(
+            (ScreenWidth - width) / 2 + (int)MathF.Round(driftX + _menuBackgroundParallax.X),
+            (ScreenHeight - height) / 2 + (int)MathF.Round(driftY + _menuBackgroundParallax.Y),
+            width,
+            height);
+        float fade = 1f - (1f - MathHelper.Clamp(_menuBackgroundFade, 0f, 1f)) *
+            (1f - MathHelper.Clamp(_menuBackgroundFade, 0f, 1f));
+        _spriteBatch.Draw(texture, destination, Color.White * fade);
+
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(0, 0, ScreenWidth, ScreenHeight),
+            UiTheme.WithAlpha(UiTheme.VoidBlack, 0.42f + MathF.Sin(_menuAnimationTime * 0.22f) * 0.02f));
+        for (int i = 0; i < 24; i++)
+        {
+            float x = (i * 173f + _menuAnimationTime * (7f + i % 4 * 2f)) % ScreenWidth;
+            float y = (i * 97f + MathF.Sin(_menuAnimationTime * 0.24f + i) * 18f) % ScreenHeight;
+            int size = 1 + i % 2;
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle((int)x, (int)y, size, size),
+                UiTheme.WithAlpha(UiTheme.SoulCyan, 0.16f * fade));
+        }
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 34, ScreenWidth, 138), UiTheme.WithAlpha(UiTheme.VoidBlack, 0.64f));
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 170, ScreenWidth, 2), UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.26f));
+    }
+
+    private void DrawMainMenu()
+    {
+        GraphicsDevice.Clear(UiTheme.VoidBlack);
+        if (_menuBackgroundEnabled && _menuBackground != null)
+        {
+            DrawMenuImageBackdrop(_menuBackground);
+        }
+        else
+        {
+            DrawMenuBackdrop();
+        }
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 0, ScreenWidth, 4), UiTheme.VoidBlack);
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 4, ScreenWidth, 2), UiTheme.TarnishedGold);
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 6, ScreenWidth, 2), UiTheme.WithAlpha(UiTheme.CrimsonBlood, 0.85f));
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 8, ScreenWidth, 1), UiTheme.WithAlpha(UiTheme.SoulCyan, 0.45f));
+
+        if (_menuPage == MenuPage.Root)
+        {
+            DrawRootMainMenu();
+            return;
+        }
+
+        if (_menuPage == MenuPage.CampaignMenu)
+        {
+            DrawCampaignMainMenu();
+            return;
+        }
+
+        if (_menuPage == MenuPage.CampaignWarehouse)
+        {
+            DrawCampaignWarehouse();
+            return;
+        }
+
+        if (_menuPage == MenuPage.CampaignMerchants)
+        {
+            DrawCampaignMerchants();
+            return;
+        }
+
+        if (_menuPage == MenuPage.CampaignTasks)
+        {
+            DrawCampaignTasks();
+            return;
+        }
+
+        if (_menuPage == MenuPage.CampaignMapSelect)
+        {
+            DrawCampaignMapSelect();
+            return;
+        }
+
+        if (_menuPage == MenuPage.CampaignFactionSelect)
+        {
+            DrawCampaignFactionSelect();
+            return;
+        }
+
+        _font.Draw(_spriteBatch, "nextgenbedwars", new Vector2(64, 46), 1.05f, UiTheme.SoulCyan, false, true);
+        _font.Draw(_spriteBatch, "次世起床", new Vector2(60, 76), 3.9f, UiTheme.BoneWhite, false, true);
+        _font.Draw(_spriteBatch, "信标与间谍", new Vector2(66, 142), 1.45f, UiTheme.TarnishedGold, false, true);
+        _font.Draw(
+            _spriteBatch,
+            "主菜单",
+            new Vector2(ScreenWidth - 64, 58),
+            0.9f,
+            UiTheme.TextMuted,
+            true,
+            true);
+
+        Rectangle menuPanel = new(64, 184, 550, 440);
+        Rectangle detailPanel = new(640, 184, 576, 440);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, menuPanel, 0.96f);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, detailPanel, 0.96f);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(menuPanel.X + 18, menuPanel.Y + 10, menuPanel.Width - 36, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.65f));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(detailPanel.X + 18, detailPanel.Y + 10, detailPanel.Width - 36, 2),
+            UiTheme.WithAlpha(UiTheme.SoulCyan, 0.65f));
+
+        string pageTitle = _menuPage switch
+        {
+            MenuPage.MapSelect => "选择地图",
+            MenuPage.DifficultySelect => "选择难度",
+            MenuPage.TeamSelect => "选择队伍",
+            MenuPage.CampaignSelect => "单人战役",
+            MenuPage.CampaignChapterSelect => "选择章节",
+            MenuPage.Multiplayer => "多人联机",
+            MenuPage.LanJoin => "加入局域网",
+            MenuPage.Settings => "设置",
+            MenuPage.Help => "操作说明",
+            _ => "主菜单"
+        };
+        _font.Draw(_spriteBatch, pageTitle, new Vector2(92, 196), 1.45f, UiTheme.BoneWhite, false, true);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(92, 226, 96, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.8f));
+
+        List<MenuItem> items = GetMenuItems();
+        if (items.Count > 0)
+        {
+            _menuSelection = Math.Clamp(_menuSelection, 0, items.Count - 1);
+            for (int i = 0; i < items.Count; i++)
+            {
+                Rectangle itemBounds = GetMenuItemBounds(i);
+                bool selected = i == _menuSelection;
+                Color accent = GetMenuAccent(i);
+                _uiSkin.DrawMenuItem(_spriteBatch, _pixel, itemBounds, selected, 0.96f);
+                if (selected)
+                {
+                    _spriteBatch.Draw(
+                        _pixel,
+                        new Rectangle(itemBounds.X + 6, itemBounds.Y + 6, 3, Math.Max(4, itemBounds.Height - 12)),
+                        accent);
+                }
+                _font.Draw(
+                    _spriteBatch,
+                    (i + 1).ToString("00"),
+                    new Vector2(itemBounds.X + 16, itemBounds.Y + 15),
+                    0.72f,
+                    selected ? accent : UiTheme.TextMuted,
+                    false,
+                    true);
+                _font.Draw(
+                    _spriteBatch,
+                    items[i].Label,
+                    new Vector2(itemBounds.X + 48, itemBounds.Y + 9),
+                    selected ? 1.28f : 1.15f,
+                    selected ? UiTheme.BoneWhite : UiTheme.TextMuted,
+                    false,
+                    true);
+                if (selected)
+                {
+                    _font.Draw(_spriteBatch, ">", new Vector2(itemBounds.Right - 26, itemBounds.Y + 10), 1.35f, accent, false, true);
+                }
+            }
+
+            MenuItem active = items[_menuSelection];
+            Color activeAccent = GetMenuAccent(_menuSelection);
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(detailPanel.X + 26, detailPanel.Y + 24, 4, 22),
+                activeAccent);
+            _font.Draw(
+                _spriteBatch,
+                "当前选项",
+                new Vector2(detailPanel.X + 40, detailPanel.Y + 27),
+                0.95f,
+                UiTheme.TextMuted,
+                false,
+                true);
+            _font.Draw(
+                _spriteBatch,
+                active.Label,
+                new Vector2(detailPanel.X + 32, detailPanel.Y + 64),
+                2.05f,
+                activeAccent,
+                false,
+                true);
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(detailPanel.X + 32, detailPanel.Y + 108, detailPanel.Width - 64, 2),
+                UiTheme.WithAlpha(activeAccent, 0.45f));
+            DrawWrappedText(active.Description, new Vector2(detailPanel.X + 32, detailPanel.Y + 126), detailPanel.Width - 64, 1.08f, UiTheme.BoneWhite, 3);
+
+            if (_menuPage == MenuPage.MapSelect && _menuSelection < 4)
+            {
+                MapStyle previewStyle = (MapStyle)_menuSelection;
+                Rectangle preview = new(detailPanel.X + 32, detailPanel.Y + 264, detailPanel.Width - 64, 108);
+                _spriteBatch.Draw(_pixel, preview, MapTheme.Sky(previewStyle));
+                _spriteBatch.Draw(_pixel, new Rectangle(preview.X + 18, preview.Y + 70, 116, 24), MapTheme.Island(previewStyle));
+                _spriteBatch.Draw(_pixel, new Rectangle(preview.Right - 134, preview.Y + 70, 116, 24), MapTheme.Island(previewStyle));
+                _spriteBatch.Draw(_pixel, new Rectangle(preview.Center.X - 52, preview.Y + 54, 104, 40), MapTheme.Mid(previewStyle));
+                _spriteBatch.Draw(_pixel, new Rectangle(preview.Center.X - 20, preview.Y + 66, 40, 18), MapTheme.MidAccent(previewStyle));
+                _spriteBatch.Draw(_pixel, new Rectangle(preview.X, preview.Y, preview.Width, 2), UiTheme.Border);
+                _spriteBatch.Draw(_pixel, new Rectangle(preview.X, preview.Bottom - 2, preview.Width, 2), UiTheme.Border);
+                _spriteBatch.Draw(_pixel, new Rectangle(preview.X, preview.Y, 2, preview.Height), UiTheme.Border);
+                _spriteBatch.Draw(_pixel, new Rectangle(preview.Right - 2, preview.Y, 2, preview.Height), UiTheme.Border);
+                _font.Draw(_spriteBatch, "地图预览", new Vector2(preview.X + 12, preview.Y + 10), 0.9f, UiTheme.BoneWhite, false, true);
+            }
+            else if (_menuPage == MenuPage.DifficultySelect && _menuSelection < 2)
+            {
+                Color difficultyColor = _menuSelection == 0
+                    ? UiTheme.SoulCyan
+                    : UiTheme.CrimsonBlood;
+                _spriteBatch.Draw(_pixel, new Rectangle(detailPanel.X + 32, detailPanel.Y + 294, detailPanel.Width - 64, 8), difficultyColor);
+                _font.Draw(_spriteBatch, "当前地图：" + MapTheme.Name(_selectedMapStyle), new Vector2(detailPanel.X + 32, detailPanel.Y + 322), 1.0f, difficultyColor, false, true);
+            }
+            else if (_menuPage == MenuPage.TeamSelect && _menuSelection < 4)
+            {
+                Color teamColor = TeamPalette.Color((TeamColor)_menuSelection);
+                _spriteBatch.Draw(_pixel, new Rectangle(detailPanel.X + 32, detailPanel.Y + 294, detailPanel.Width - 64, 8), teamColor);
+                _font.Draw(_spriteBatch, "当前地图：" + MapTheme.Name(_selectedMapStyle), new Vector2(detailPanel.X + 32, detailPanel.Y + 322), 1.0f, teamColor, false, true);
+            }
+            else if (_menuPage == MenuPage.LanJoin)
+            {
+                _font.Draw(_spriteBatch, "主机 IP 地址", new Vector2(detailPanel.X + 32, detailPanel.Y + 264), 1.05f, UiTheme.TextMuted, false, true);
+                Rectangle addressBox = GetLanAddressBoxBounds();
+                Color border = _isEditingLanAddress ? UiTheme.SoulCyan : UiTheme.Border;
+                _spriteBatch.Draw(_pixel, addressBox, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.94f));
+                _spriteBatch.Draw(_pixel, new Rectangle(addressBox.X, addressBox.Y, addressBox.Width, 2), border);
+                _spriteBatch.Draw(_pixel, new Rectangle(addressBox.X, addressBox.Bottom - 2, addressBox.Width, 2), border);
+                _spriteBatch.Draw(_pixel, new Rectangle(addressBox.X, addressBox.Y, 2, addressBox.Height), border);
+                _spriteBatch.Draw(_pixel, new Rectangle(addressBox.Right - 2, addressBox.Y, 2, addressBox.Height), border);
+                string displayAddress = _lanAddress;
+                if (_isEditingLanAddress && (int)(_menuBlinkTimer * 2f) % 2 == 0)
+                {
+                    displayAddress += "|";
+                }
+                _font.Draw(_spriteBatch, displayAddress, new Vector2(addressBox.X + 14, addressBox.Y + 10), 1.1f, UiTheme.BoneWhite, false, false);
+                _font.Draw(_spriteBatch, "本机作为主机时，其他电脑连接你的局域网 IPv4 地址", new Vector2(detailPanel.X + 32, detailPanel.Y + 336), 0.92f, UiTheme.TextMuted, false, true);
+                if (_lanConnecting)
+                {
+                    _font.Draw(_spriteBatch, "正在连接主机...", new Vector2(detailPanel.X + 32, detailPanel.Y + 370), 1.0f, UiTheme.SoulCyan, false, true);
+                }
+            }
+            else if (_menuPage == MenuPage.Multiplayer)
+            {
+                _font.Draw(_spriteBatch, "局域网联机已启用", new Vector2(detailPanel.X + 32, detailPanel.Y + 264), 1.3f, UiTheme.SoulCyan, false, true);
+                _font.Draw(_spriteBatch, "主机创建房间并选择地图、难度和队伍", new Vector2(detailPanel.X + 32, detailPanel.Y + 306), 1.0f, UiTheme.BoneWhite, false, true);
+                _font.Draw(_spriteBatch, "客户端选择队伍后加入，空位由 AI 自动补齐", new Vector2(detailPanel.X + 32, detailPanel.Y + 338), 1.0f, UiTheme.TextMuted, false, true);
+                _font.Draw(_spriteBatch, "默认端口 TCP 25565", new Vector2(detailPanel.X + 32, detailPanel.Y + 374), 0.95f, UiTheme.TarnishedGold, false, true);
+            }
+            else if (_menuPage == MenuPage.Settings)
+            {
+                _font.Draw(_spriteBatch, "音乐音量 " + MathF.Round(_musicVolume * 100f) + "%", new Vector2(detailPanel.X + 32, detailPanel.Y + 262), 1.05f, UiTheme.Green, false, true);
+                Rectangle musicSlider = GetMusicSliderBounds();
+                DrawSettingsSlider(musicSlider, _musicVolume, UiTheme.Green);
+
+                _font.Draw(_spriteBatch, "菜单音效 " + MathF.Round(_menuSoundVolume * 100f) + "%", new Vector2(detailPanel.X + 32, detailPanel.Y + 294), 1.05f, UiTheme.SoulCyan, false, true);
+                Rectangle menuSoundSlider = GetMenuSoundSliderBounds();
+                DrawSettingsSlider(menuSoundSlider, _menuSoundVolume, UiTheme.SoulCyan);
+
+                _font.Draw(_spriteBatch, "界面透明度 " + MathF.Round(_hudOpacity * 100f) + "%", new Vector2(detailPanel.X + 32, detailPanel.Y + 326), 1.05f, UiTheme.TarnishedGold, false, true);
+                Rectangle hudOpacitySlider = GetHudOpacitySliderBounds();
+                DrawSettingsSlider(hudOpacitySlider, _hudOpacity, UiTheme.TarnishedGold);
+
+                _font.Draw(_spriteBatch, "玩家名称", new Vector2(detailPanel.X + 32, detailPanel.Y + 358), 1.05f, UiTheme.TextMuted, false, true);
+                Rectangle nameBox = GetPlayerNameBoxBounds();
+                Color nameBorder = _isEditingPlayerName ? UiTheme.SoulCyan : UiTheme.Border;
+                _spriteBatch.Draw(_pixel, nameBox, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.94f));
+                _spriteBatch.Draw(_pixel, new Rectangle(nameBox.X, nameBox.Y, nameBox.Width, 2), nameBorder);
+                _spriteBatch.Draw(_pixel, new Rectangle(nameBox.X, nameBox.Bottom - 2, nameBox.Width, 2), nameBorder);
+                _spriteBatch.Draw(_pixel, new Rectangle(nameBox.X, nameBox.Y, 2, nameBox.Height), nameBorder);
+                _spriteBatch.Draw(_pixel, new Rectangle(nameBox.Right - 2, nameBox.Y, 2, nameBox.Height), nameBorder);
+                string displayedName = _playerName;
+                if (_isEditingPlayerName && (int)(_menuBlinkTimer * 2f) % 2 == 0)
+                {
+                    displayedName += "|";
+                }
+                _font.Draw(_spriteBatch, displayedName, new Vector2(nameBox.X + 14, nameBox.Y + 8), 1.15f, UiTheme.BoneWhite, false, false);
+            }
+            else if (_menuPage == MenuPage.Help)
+            {
+                _font.Draw(_spriteBatch, "战斗中按 ESC 返回主菜单前请确认当前对局进度", new Vector2(detailPanel.X + 32, detailPanel.Y + 312), 1.0f, UiTheme.TextMuted, false, true);
+            }
+        }
+
+        const string footer = "W / S 或方向键选择   回车确认   ESC返回";
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(0, 628, ScreenWidth, 72),
+            UiTheme.WithAlpha(UiTheme.VoidBlack, 0.82f));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(0, 628, ScreenWidth, 1),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.28f));
+        _font.Draw(_spriteBatch, footer, new Vector2(ScreenWidth / 2f, 648f), 1.05f, UiTheme.TextMuted, true, true);
+
+        if (_menuStatusTimer > 0f)
+        {
+            float alpha = MathHelper.Clamp(_menuStatusTimer, 0f, 1f);
+            _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, new Rectangle(310, 670, 660, 40), 0.94f * alpha);
+            _font.Draw(_spriteBatch, _menuStatus, new Vector2(ScreenWidth / 2f, 690f), 1.05f, UiTheme.WithAlpha(UiTheme.SoulCyan, alpha), true, true);
+        }
+    }
+
+    private void DrawBetaNoticeBanner(Rectangle bounds)
+    {
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, bounds, 0.96f);
+
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 14, bounds.Y + 8, bounds.Width - 28, 2), UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.72f));
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 14, bounds.Bottom - 10, bounds.Width - 28, 2), UiTheme.WithAlpha(UiTheme.CrimsonBlood, 0.65f));
+
+        Vector2 iconCenter = new(bounds.X + 58, bounds.Center.Y);
+        DrawMenuWarningIcon(iconCenter);
+
+        _font.Draw(
+            _spriteBatch,
+            "注意！ 这是“次世起床”的测试版本。",
+            new Vector2(bounds.X + 102, bounds.Y + 24),
+            1.18f,
+            UiTheme.TarnishedGold,
+            false,
+            true);
+        _font.Draw(
+            _spriteBatch,
+            "测试版本不代表本产品的最终质量。感谢您的理解和支持，祝你好运！",
+            new Vector2(bounds.X + 102, bounds.Y + 62),
+            0.86f,
+            UiTheme.BoneWhite,
+            false,
+            true);
+    }
+
+    private void DrawMenuWarningIcon(Vector2 center)
+    {
+        Color badge = UiTheme.VoidBlack;
+        Color edge = UiTheme.TarnishedGold;
+        for (int y = -34; y <= 34; y++)
+        {
+            float distance = Math.Abs(y) / 34f;
+            int halfWidth = distance <= 0.56f
+                ? 31
+                : (int)MathHelper.Lerp(31f, 13f, (distance - 0.56f) / 0.44f);
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(
+                    (int)center.X - halfWidth - 2,
+                    (int)center.Y + y,
+                    halfWidth * 2 + 4,
+                    1),
+                edge);
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(
+                    (int)center.X - halfWidth,
+                    (int)center.Y + y,
+                    halfWidth * 2,
+                    1),
+                badge);
+        }
+
+        Color mark = UiTheme.CrimsonBlood;
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle((int)center.X - 5, (int)center.Y - 22, 10, 28),
+            mark);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle((int)center.X - 5, (int)center.Y + 13, 10, 10),
+            mark);
+    }
+
+    private void DrawRootMainMenu()
+    {
+        _font.Draw(
+            _spriteBatch,
+            "nextgenbedwars",
+            new Vector2(ScreenWidth / 2f, 58f),
+            1.05f,
+            UiTheme.SoulCyan,
+            true,
+            true);
+        _font.Draw(
+            _spriteBatch,
+            "次世起床",
+            new Vector2(ScreenWidth / 2f, 100f),
+            4.2f,
+            UiTheme.BoneWhite,
+            true,
+            true);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(ScreenWidth / 2 - 180, 148, 360, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.58f));
+        _font.Draw(
+            _spriteBatch,
+            "信标与间谍",
+            new Vector2(ScreenWidth / 2f, 174f),
+            1.15f,
+            UiTheme.TarnishedGold,
+            true,
+            true);
+
+        DrawBetaNoticeBanner(new Rectangle(ScreenWidth / 2 - 440, 216, 880, 104));
+
+        List<MenuItem> items = GetMenuItems();
+        for (int i = 0; i < items.Count; i++)
+        {
+            Rectangle bounds = GetMenuItemBounds(i);
+            bool selected = i == _menuSelection;
+            Color accent = GetMenuAccent(i);
+            _uiSkin.DrawMenuItem(_spriteBatch, _pixel, bounds, selected, 0.96f);
+            if (selected)
+            {
+                _spriteBatch.Draw(
+                    _pixel,
+                    new Rectangle(bounds.X + 12, bounds.Center.Y, 44, 2),
+                    accent);
+                _spriteBatch.Draw(
+                    _pixel,
+                    new Rectangle(bounds.Right - 56, bounds.Center.Y, 44, 2),
+                    accent);
+            }
+            _font.Draw(
+                _spriteBatch,
+                items[i].Label,
+                new Vector2(bounds.Center.X, bounds.Center.Y),
+                selected ? 1.85f : 1.45f,
+                selected ? UiTheme.BoneWhite : UiTheme.TextMuted,
+                true,
+                true);
+        }
+
+        if (items.Count > 0)
+        {
+            _font.Draw(
+                _spriteBatch,
+                items[_menuSelection].Description,
+                new Vector2(ScreenWidth / 2f, 626f),
+                0.82f,
+                UiTheme.TextMuted,
+                true,
+                true);
+        }
+
+        Rectangle statusBar = new(0, ScreenHeight - 42, ScreenWidth, 42);
+        _spriteBatch.Draw(_pixel, statusBar, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.88f));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(0, statusBar.Y, ScreenWidth, 1),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.28f));
+        _font.Draw(
+            _spriteBatch,
+            "NEXTGEN BEDWARS",
+            new Vector2(18, statusBar.Y + 15),
+            0.75f,
+            UiTheme.SoulCyan,
+            false,
+            true);
+        _font.Draw(
+            _spriteBatch,
+            "W / S 选择   回车确认   ESC 退出",
+            new Vector2(ScreenWidth / 2f, statusBar.Y + 20),
+            0.72f,
+            UiTheme.TextMuted,
+            true,
+            true);
+
+        Rectangle campaignButton = GetCampaignQuickButtonBounds();
+        MouseState currentMouse = Mouse.GetState();
+        bool campaignHovered = campaignButton.Contains(new Point(currentMouse.X, currentMouse.Y));
+        _uiSkin.DrawMenuItem(_spriteBatch, _pixel, campaignButton, campaignHovered, 0.96f);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(campaignButton.X + 4, campaignButton.Y + 6, 3, campaignButton.Height - 12),
+            UiTheme.TarnishedGold);
+        _font.Draw(
+            _spriteBatch,
+            "单人战役",
+            new Vector2(campaignButton.X + 14, campaignButton.Y + 11),
+            0.84f,
+            campaignHovered ? UiTheme.BoneWhite : UiTheme.TarnishedGold,
+            false,
+            true);
+        Rectangle keyChip = new(campaignButton.Right - 30, campaignButton.Y + 8, 20, 20);
+        _spriteBatch.Draw(_pixel, keyChip, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.92f));
+        _font.Draw(
+            _spriteBatch,
+            "C",
+            keyChip.Center.ToVector2(),
+            0.76f,
+            UiTheme.TarnishedGold,
+            true,
+            true);
+        DrawTextRightAligned(
+            "Windows x64 · LAN",
+            campaignButton.X - 16,
+            statusBar.Y + 15,
+            0.68f,
+            UiTheme.TextMuted,
+            true);
+
+        if (_menuStatusTimer > 0f)
+        {
+            float alpha = MathHelper.Clamp(_menuStatusTimer, 0f, 1f);
+            _font.Draw(
+                _spriteBatch,
+                _menuStatus,
+                new Vector2(ScreenWidth / 2f, 660f),
+                0.85f,
+                UiTheme.WithAlpha(UiTheme.TarnishedGold, alpha),
+                true,
+                true);
+        }
+    }
+
+    private Color GetMenuAccent(int index)
+    {
+        if (_menuPage == MenuPage.DifficultySelect)
+        {
+            return index == 0 ? UiTheme.SoulCyan : UiTheme.CrimsonBlood;
+        }
+
+        if (_menuPage == MenuPage.CampaignSelect ||
+            _menuPage == MenuPage.CampaignMenu ||
+            _menuPage == MenuPage.CampaignBriefing ||
+            _menuPage == MenuPage.CampaignWarehouse)
+        {
+            return UiTheme.TarnishedGold;
+        }
+
+        if (_menuPage == MenuPage.CampaignChapterSelect)
+        {
+            return UiTheme.SoulCyan;
+        }
+
+        if (_menuPage == MenuPage.TeamSelect && index < 4)
+        {
+            return TeamPalette.Color((TeamColor)index);
+        }
+
+        if (_menuPage == MenuPage.MapSelect && index < 4)
+        {
+            return index switch
+            {
+                0 => UiTheme.Green,
+                1 => UiTheme.TarnishedGold,
+                2 => UiTheme.SoulCyan,
+                _ => UiTheme.CrimsonBlood
+            };
+        }
+
+        return (index % 4) switch
+        {
+            0 => UiTheme.TarnishedGold,
+            1 => UiTheme.SoulCyan,
+            2 => UiTheme.CrimsonBlood,
+            _ => UiTheme.BoneWhite
+        };
+    }
+
+    private Rectangle GetMenuItemBounds(int index)
+    {
+        if (_menuPage == MenuPage.Root)
+        {
+            return new Rectangle(ScreenWidth / 2 - 220, 330 + index * 52, 440, 44);
+        }
+
+        if (_menuPage == MenuPage.CampaignMenu)
+        {
+            return new Rectangle(ScreenWidth / 2 - 220, 292 + index * 42, 440, 36);
+        }
+
+        if (_menuPage == MenuPage.CampaignBriefing)
+        {
+            return new Rectangle(90, 242 + index * 49, 516, 42);
+        }
+
+        return new Rectangle(90, 252 + index * 58, 516, 48);
+    }
+
+    private static Rectangle GetCampaignQuickButtonBounds()
+    {
+        return new Rectangle(ScreenWidth - 330, ScreenHeight - 39, 312, 36);
+    }
+
+    private static Rectangle GetMusicSliderBounds()
+    {
+        return new Rectangle(684, 462, 496, 14);
+    }
+
+    private static Rectangle GetMenuSoundSliderBounds()
+    {
+        return new Rectangle(684, 494, 496, 14);
+    }
+
+    private static Rectangle GetHudOpacitySliderBounds()
+    {
+        return new Rectangle(684, 526, 496, 14);
+    }
+
+    private static Rectangle GetPlayerNameBoxBounds()
+    {
+        return new Rectangle(684, 560, 496, 34);
+    }
+
+    private static Rectangle GetLanAddressBoxBounds()
+    {
+        return new Rectangle(684, 470, 496, 38);
+    }
+
+    private static Rectangle GetLobbyItemBounds(int index)
+    {
+        return new Rectangle(220, 220 + index * 62, 400, 52);
+    }
+
+    private static Rectangle GetPauseItemBounds(PausePage page, int index)
+    {
+        return page == PausePage.Root
+            ? new Rectangle(430, 225 + index * 68, 420, 52)
+            : new Rectangle(430, 410 + index * 38, 420, 34);
+    }
+
+    private static Rectangle GetPauseMusicSliderBounds()
+    {
+        return new Rectangle(470, 206, 340, 16);
+    }
+
+    private static Rectangle GetPauseMenuSoundSliderBounds()
+    {
+        return new Rectangle(470, 260, 340, 16);
+    }
+
+    private static Rectangle GetPauseHudOpacitySliderBounds()
+    {
+        return new Rectangle(470, 314, 340, 16);
+    }
+
+    private static Rectangle GetPausePlayerNameBoxBounds()
+    {
+        return new Rectangle(470, 368, 340, 34);
+    }
+}

@@ -1,0 +1,2316 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Media;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+
+namespace BedwarsGame;
+
+public partial class Game1 : Game
+{
+    private void UpdateRain(GameTime gameTime)
+    {
+        if (!_world.FinalBattleStarted)
+        {
+            _rainInitialized = false;
+            return;
+        }
+
+        if (!_rainInitialized)
+        {
+            _rainDrops.Clear();
+            int particleCount = _world.SelectedMapStyle switch
+            {
+                MapStyle.Desert => 72,
+                MapStyle.Frozen => 88,
+                MapStyle.Nether => 64,
+                _ => 95
+            };
+            for (int i = 0; i < particleCount; i++)
+            {
+                _rainDrops.Add(new Vector2(_musicRandom.Next(ScreenWidth), _musicRandom.Next(ScreenHeight)));
+            }
+            _rainInitialized = true;
+        }
+
+        float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        for (int i = 0; i < _rainDrops.Count; i++)
+        {
+            Vector2 drop = _rainDrops[i];
+            switch (_world.SelectedMapStyle)
+            {
+                case MapStyle.Desert:
+                    drop.X += 245f * dt;
+                    drop.Y += 52f * dt;
+                    if (drop.X > ScreenWidth + 18f || drop.Y > ScreenHeight + 8f)
+                    {
+                        drop.X = -18f;
+                        drop.Y = _musicRandom.Next(ScreenHeight);
+                    }
+                    break;
+                case MapStyle.Frozen:
+                    drop.X += 46f * dt;
+                    drop.Y += 330f * dt;
+                    if (drop.Y > ScreenHeight + 10f || drop.X > ScreenWidth + 10f)
+                    {
+                        drop.Y = -10f;
+                        drop.X = _musicRandom.Next(ScreenWidth);
+                    }
+                    break;
+                case MapStyle.Nether:
+                    drop.X += -18f * dt;
+                    drop.Y -= 125f * dt;
+                    if (drop.Y < -14f || drop.X < -10f)
+                    {
+                        drop.Y = ScreenHeight + 10f;
+                        drop.X = _musicRandom.Next(ScreenWidth);
+                    }
+                    break;
+                default:
+                    drop.X += 45f * dt;
+                    drop.Y += 520f * dt;
+                    if (drop.Y > ScreenHeight)
+                    {
+                        drop.Y = -12f;
+                        drop.X = _musicRandom.Next(ScreenWidth);
+                    }
+                    if (drop.X > ScreenWidth)
+                    {
+                        drop.X = -12f;
+                    }
+                    break;
+            }
+            _rainDrops[i] = drop;
+        }
+    }
+
+    private void UpdateAmbient(GameTime gameTime)
+    {
+        if (_world.Mode == GameMode.Menu)
+        {
+            _ambientInitialized = false;
+            return;
+        }
+
+        if (!_ambientInitialized || _ambientMapStyle != _world.SelectedMapStyle)
+        {
+            InitializeAmbientParticles();
+            _ambientMapStyle = _world.SelectedMapStyle;
+            _ambientInitialized = true;
+        }
+
+        float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        foreach (AmbientParticle particle in _ambientParticles)
+        {
+            particle.Phase += dt;
+            Vector2 position = particle.Position + particle.Velocity * dt;
+
+            switch (_world.SelectedMapStyle)
+            {
+                case MapStyle.Meadow:
+                    position.X += MathF.Sin(particle.Phase * 2.2f) * 18f * dt;
+                    if (position.X > ScreenWidth + 12f)
+                    {
+                        position.X = -12f;
+                        position.Y = _ambientRandom.Next(ScreenHeight);
+                    }
+                    if (position.Y > ScreenHeight + 12f)
+                    {
+                        position.Y = -12f;
+                    }
+                    break;
+                case MapStyle.Desert:
+                    if (position.X > ScreenWidth + 18f)
+                    {
+                        position.X = -18f;
+                        position.Y = _ambientRandom.Next(ScreenHeight);
+                    }
+                    break;
+                case MapStyle.Frozen:
+                    position.X += MathF.Sin(particle.Phase * 1.6f) * 22f * dt;
+                    if (position.Y > ScreenHeight + 8f)
+                    {
+                        position.Y = -8f;
+                        position.X = _ambientRandom.Next(ScreenWidth);
+                    }
+                    break;
+                case MapStyle.Nether:
+                    position.X += MathF.Sin(particle.Phase * 2.8f) * 30f * dt;
+                    if (position.Y < -12f)
+                    {
+                        position.Y = ScreenHeight + 12f;
+                        position.X = _ambientRandom.Next(ScreenWidth);
+                    }
+                    break;
+            }
+
+            particle.Position = position;
+        }
+    }
+
+    private void InitializeAmbientParticles()
+    {
+        _ambientParticles.Clear();
+        int count = _world.SelectedMapStyle switch
+        {
+            MapStyle.Desert => 0,
+            MapStyle.Frozen => 0,
+            MapStyle.Nether => 0,
+            _ => 14
+        };
+
+        for (int i = 0; i < count; i++)
+        {
+            Vector2 velocity = _world.SelectedMapStyle switch
+            {
+                MapStyle.Meadow => new Vector2(16f + _ambientRandom.NextSingle() * 14f, 12f + _ambientRandom.NextSingle() * 12f),
+                MapStyle.Desert => new Vector2(72f + _ambientRandom.NextSingle() * 52f, 5f + _ambientRandom.NextSingle() * 8f),
+                MapStyle.Frozen => new Vector2(-4f + _ambientRandom.NextSingle() * 8f, 28f + _ambientRandom.NextSingle() * 30f),
+                MapStyle.Nether => new Vector2(-6f + _ambientRandom.NextSingle() * 12f, -30f - _ambientRandom.NextSingle() * 28f),
+                _ => new Vector2(28f, 24f)
+            };
+
+            _ambientParticles.Add(new AmbientParticle
+            {
+                Position = new Vector2(_ambientRandom.Next(ScreenWidth), _ambientRandom.Next(ScreenHeight)),
+                Velocity = velocity,
+                Size = 1.2f + _ambientRandom.NextSingle() * 1.8f,
+                Phase = _ambientRandom.NextSingle() * MathF.PI * 2f
+            });
+        }
+    }
+
+    private void DrawRain()
+    {
+        if (!_world.FinalBattleStarted || _rainDrops.Count == 0)
+        {
+            return;
+        }
+
+        foreach (Vector2 drop in _rainDrops)
+        {
+            switch (_world.SelectedMapStyle)
+            {
+                case MapStyle.Desert:
+                    _spriteBatch.Draw(_pixel, new Rectangle((int)drop.X, (int)drop.Y, 13, 2), new Color(232, 187, 106, 72));
+                    break;
+                case MapStyle.Frozen:
+                    _spriteBatch.Draw(_pixel, new Rectangle((int)drop.X, (int)drop.Y, 2, 7), new Color(232, 246, 255, 88));
+                    break;
+                case MapStyle.Nether:
+                    _spriteBatch.Draw(_glow, drop, null, new Color(255, 70, 30) * 0.12f, 0f, new Vector2(64, 64), 0.07f, SpriteEffects.None, 0f);
+                    _spriteBatch.Draw(_pixel, new Rectangle((int)drop.X, (int)drop.Y, 3, 6), new Color(255, 112, 35, 96));
+                    break;
+                default:
+                    _spriteBatch.Draw(_pixel, new Rectangle((int)drop.X, (int)drop.Y, 2, 9), new Color(170, 200, 220, 78));
+                    break;
+            }
+        }
+    }
+
+    private void DrawAmbient()
+    {
+        if (!_ambientInitialized)
+        {
+            return;
+        }
+
+        DrawAmbientVignette();
+        DrawMapEventWeather();
+        if (_ambientParticles.Count == 0)
+        {
+            return;
+        }
+
+        foreach (AmbientParticle particle in _ambientParticles)
+        {
+            switch (_world.SelectedMapStyle)
+            {
+                case MapStyle.Meadow:
+                    _spriteBatch.Draw(_pixel, particle.Position, null, new Color(98, 190, 92) * 0.28f, particle.Phase, Vector2.Zero, new Vector2(particle.Size + 1.2f, 1.2f), SpriteEffects.None, 0f);
+                    break;
+                case MapStyle.Desert:
+                    _spriteBatch.Draw(_pixel, particle.Position, null, new Color(238, 200, 124) * 0.16f, 0f, Vector2.Zero, new Vector2(particle.Size + 3f, 1.2f), SpriteEffects.None, 0f);
+                    break;
+                case MapStyle.Frozen:
+                    _spriteBatch.Draw(_pixel, new Rectangle((int)particle.Position.X, (int)particle.Position.Y, Math.Max(1, (int)particle.Size), Math.Max(1, (int)particle.Size)), new Color(240, 250, 255) * 0.38f);
+                    break;
+                case MapStyle.Nether:
+                    _spriteBatch.Draw(_glow, particle.Position, null, new Color(255, 92, 35) * 0.08f, 0f, new Vector2(64, 64), 0.06f, SpriteEffects.None, 0f);
+                    _spriteBatch.Draw(_pixel, new Rectangle((int)particle.Position.X, (int)particle.Position.Y, 2, Math.Max(2, (int)particle.Size + 2)), new Color(255, 145, 45) * 0.38f);
+                    break;
+            }
+        }
+    }
+
+    private void DrawAmbientVignette()
+    {
+        Color? edgeColor = _world.SelectedMapStyle switch
+        {
+            MapStyle.Desert => new Color(74, 42, 18),
+            MapStyle.Frozen => new Color(20, 48, 76),
+            MapStyle.Nether => new Color(72, 8, 12),
+            _ => null
+        };
+
+        if (!edgeColor.HasValue)
+        {
+            return;
+        }
+
+        const int bandCount = 8;
+        const int bandThickness = 10;
+        Color color = edgeColor.Value;
+        for (int i = 0; i < bandCount; i++)
+        {
+            int inset = i * bandThickness;
+            int alpha = 42 - i * 5;
+            Color band = new(color.R, color.G, color.B, alpha);
+            _spriteBatch.Draw(_pixel, new Rectangle(0, inset, ScreenWidth, bandThickness), band);
+            _spriteBatch.Draw(_pixel, new Rectangle(0, ScreenHeight - inset - bandThickness, ScreenWidth, bandThickness), band);
+            _spriteBatch.Draw(_pixel, new Rectangle(inset, 0, bandThickness, ScreenHeight), band);
+            _spriteBatch.Draw(_pixel, new Rectangle(ScreenWidth - inset - bandThickness, 0, bandThickness, ScreenHeight), band);
+        }
+    }
+
+    private void DrawMapEventWeather()
+    {
+        if (_world.ActiveMapEvent == MapEventKind.None ||
+            _world.MapEventPhase == MapEventPhase.None)
+        {
+            return;
+        }
+
+        bool warning = _world.MapEventPhase == MapEventPhase.Warning;
+        float intensity = warning ? 0.38f : 1f;
+        float time = (float)_world.Time;
+        if (_world.ActiveMapEvent == MapEventKind.Sandstorm)
+        {
+            DrawMapEventVignette(new Color(176, 112, 42), intensity);
+            int count = warning ? 12 : 34;
+            float direction = _world.MapEventDirection.X >= 0f ? 1f : -1f;
+            for (int i = 0; i < count; i++)
+            {
+                float speed = 520f + (i % 9) * 34f;
+                float span = ScreenWidth + 260f;
+                float travel = (time * speed + i * 91f) % span;
+                float x = direction > 0f ? travel - 130f : ScreenWidth + 130f - travel;
+                float y = (i * 137f) % ScreenHeight + MathF.Sin(time * 2.2f + i) * 24f;
+                float length = 7f + (i % 5) * 4f;
+                DrawHotbarLine(
+                    new Vector2(x, y),
+                    new Vector2(x + direction * length, y + 2f),
+                    new Color(238, 190, 105, (int)(82f * intensity)),
+                    1f);
+            }
+            return;
+        }
+
+        if (_world.ActiveMapEvent == MapEventKind.ColdSnap)
+        {
+            DrawMapEventVignette(new Color(86, 150, 215), intensity);
+            int count = warning ? 14 : 38;
+            for (int i = 0; i < count; i++)
+            {
+                float speed = 270f + (i % 8) * 28f;
+                float span = ScreenHeight + 180f;
+                float travel = (time * speed + i * 73f) % span;
+                float x = (i * 149f) % (ScreenWidth + 120) - 60f;
+                float y = travel - 90f;
+                float length = 5f + (i % 4) * 3f;
+                DrawHotbarLine(
+                    new Vector2(x, y),
+                    new Vector2(x - length * 0.45f, y + length),
+                    new Color(235, 248, 255, (int)(105f * intensity)),
+                    1f);
+            }
+        }
+    }
+
+    private void DrawMapEventVignette(Color edgeColor, float intensity)
+    {
+        const int bandCount = 6;
+        const int bandThickness = 8;
+        for (int i = 0; i < bandCount; i++)
+        {
+            int inset = i * bandThickness;
+            int alpha = Math.Max(2, (int)(36f * intensity) - i * 4);
+            Color band = new(edgeColor.R, edgeColor.G, edgeColor.B, alpha);
+            _spriteBatch.Draw(_pixel, new Rectangle(0, inset, ScreenWidth, bandThickness), band);
+            _spriteBatch.Draw(_pixel, new Rectangle(0, ScreenHeight - inset - bandThickness, ScreenWidth, bandThickness), band);
+            _spriteBatch.Draw(_pixel, new Rectangle(inset, 0, bandThickness, ScreenHeight), band);
+            _spriteBatch.Draw(_pixel, new Rectangle(ScreenWidth - inset - bandThickness, 0, bandThickness, ScreenHeight), band);
+        }
+    }
+
+    private void DrawDamageVignette()
+    {
+        float intensity = MathHelper.Clamp(_world.Controlled.HitFlashTimer / 0.18f, 0f, 1f);
+        if (intensity <= 0f)
+        {
+            return;
+        }
+
+        const int bandCount = 9;
+        const int bandThickness = 12;
+        for (int i = 0; i < bandCount; i++)
+        {
+            float falloff = 1f - i / (float)bandCount;
+            int alpha = (int)(72f * intensity * falloff);
+            Color tint = new(190, 18, 24, alpha);
+            int inset = i * bandThickness;
+            _spriteBatch.Draw(_pixel, new Rectangle(0, inset, ScreenWidth, bandThickness), tint);
+            _spriteBatch.Draw(_pixel, new Rectangle(0, ScreenHeight - inset - bandThickness, ScreenWidth, bandThickness), tint);
+            _spriteBatch.Draw(_pixel, new Rectangle(inset, 0, bandThickness, ScreenHeight), tint);
+            _spriteBatch.Draw(_pixel, new Rectangle(ScreenWidth - inset - bandThickness, 0, bandThickness, ScreenHeight), tint);
+        }
+    }
+
+    private void DrawWorld()
+    {
+        DrawSky();
+        DrawPieces();
+        DrawDrops();
+        DrawBeacons();
+        DrawPlayers();
+        DrawFloatingTexts();
+        DrawParticles();
+        DrawProjectiles();
+        DrawRangedAimIndicator();
+    }
+
+    private void DrawRangedAimIndicator()
+    {
+        Player player = _world.Controlled;
+        if (!UsesMouseAim(player) || _world.Ui != UiMode.None)
+        {
+            return;
+        }
+
+        MouseState mouse = Mouse.GetState();
+        Vector2 camera = GetCameraPosition();
+        Vector2 target = new(mouse.X + camera.X, mouse.Y + camera.Y);
+        Vector2 direction = target - player.Position;
+        if (direction.LengthSquared() < 1f)
+        {
+            return;
+        }
+
+        direction.Normalize();
+        bool fireball = player.CurrentItem == ItemType.Fireball;
+        Color color = fireball
+            ? new Color(255, 150, 55)
+            : new Color(235, 245, 255);
+        color *= 0.8f;
+        for (float distance = 28f; distance <= 96f; distance += 17f)
+        {
+            Vector2 point = player.Position + direction * distance;
+            _spriteBatch.Draw(_pixel, new Rectangle((int)point.X - 2, (int)point.Y - 2, 4, 4), color);
+        }
+
+        _spriteBatch.Draw(
+            _glow,
+            target,
+            null,
+            fireball ? new Color(255, 110, 30, 90) : new Color(255, 255, 255, 70),
+            0f,
+            new Vector2(64f),
+            fireball ? 0.24f : 0.18f,
+            SpriteEffects.None,
+            0f);
+        DrawMapRing(target, 18, fireball ? new Color(255, 180, 80) : Color.White * 0.85f);
+    }
+
+    private void DrawSky()
+    {
+        Color cloudColor = MapTheme.Cloud(_world.SelectedMapStyle);
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 0, GameWorld.WorldWidth, GameWorld.WorldHeight), MapTheme.Sky(_world.SelectedMapStyle));
+        Color celestialColor = _world.SelectedMapStyle == MapStyle.Nether
+            ? new Color(210, 72, 45)
+            : new Color(255, 235, 170);
+        _spriteBatch.Draw(_glow, new Vector2(190f, 120f), null, celestialColor * 0.9f, 0f, new Vector2(64, 64), 4f, SpriteEffects.None, 0f);
+
+        Vector2[] clouds =
+        {
+            new(420f, 300f),
+            new(1050f, 520f),
+            new(1750f, 240f),
+            new(2100f, 900f),
+            new(700f, 1250f),
+            new(1400f, 1250f),
+            new(1950f, 1300f)
+        };
+
+        foreach (Vector2 cloud in clouds)
+        {
+            _spriteBatch.Draw(_glow, cloud, null, cloudColor * 0.88f, 0f, new Vector2(64, 64), 2.4f, SpriteEffects.None, 0f);
+            _spriteBatch.Draw(_glow, cloud + new Vector2(95f, 25f), null, cloudColor * 0.7f, 0f, new Vector2(64, 64), 1.8f, SpriteEffects.None, 0f);
+            _spriteBatch.Draw(_glow, cloud + new Vector2(-75f, 35f), null, cloudColor * 0.65f, 0f, new Vector2(64, 64), 1.6f, SpriteEffects.None, 0f);
+        }
+
+        if (_world.FinalBattleStarted)
+        {
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(0, 0, GameWorld.WorldWidth, GameWorld.WorldHeight),
+                MapTheme.FinalOverlay(_world.SelectedMapStyle));
+        }
+    }
+
+    private void DrawPieces()
+    {
+        foreach (MapPiece piece in _world.Pieces)
+        {
+            if (piece.Kind == PieceKind.Ground)
+            {
+                _spriteBatch.Draw(_pixel, piece.Bounds, piece.Color);
+                continue;
+            }
+
+            switch (piece.Kind)
+            {
+                case PieceKind.Bed:
+                    DrawBed(piece);
+                    break;
+                case PieceKind.Shop:
+                    DrawBlock(piece, new Color(45, 90, 110));
+                    _font.Draw(_spriteBatch, "$", piece.Center, 1.7f, Color.White, true, true);
+                    break;
+                case PieceKind.Teleporter:
+                    DrawTeleporter(piece);
+                    break;
+                case PieceKind.Generator:
+                    DrawBlock(piece, new Color(105, 80, 18));
+                    _font.Draw(_spriteBatch, "资源", piece.Center, 1.4f, Color.White, true, true);
+                    break;
+                case PieceKind.Warehouse:
+                    DrawBlock(piece, new Color(110, 85, 45));
+                    _font.Draw(_spriteBatch, "仓", piece.Center, 1.4f, Color.White, true, true);
+                    break;
+                default:
+                {
+                    Color tint = piece.Color;
+                    if (_world.SelectedMapStyle == MapStyle.Nether &&
+                        piece.IsPlaced &&
+                        piece.BurnTimer > 0f)
+                    {
+                        float urgency = 1f - MathHelper.Clamp(
+                            piece.BurnTimer / 5f,
+                            0f,
+                            1f);
+                        tint = Color.Lerp(tint, new Color(118, 48, 28), urgency * 0.72f);
+                        if (piece.BurnTimer <= 5f)
+                        {
+                            float pulse = 0.45f + 0.25f * MathF.Sin((float)_world.Time * 11f + piece.Center.X);
+                            _spriteBatch.Draw(
+                                _glow,
+                                piece.Center,
+                                null,
+                                new Color(255, 105, 30) * pulse,
+                                0f,
+                                new Vector2(64f),
+                                0.28f,
+                                SpriteEffects.None,
+                                0f);
+                        }
+                    }
+
+                    DrawBlock(piece, tint);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void DrawBed(MapPiece piece)
+    {
+        Color baseColor = TeamPalette.Dark(piece.Team ?? TeamColor.Red);
+        Color blanket = TeamPalette.Color(piece.Team ?? TeamColor.Red);
+        _spriteBatch.Draw(_pixel, piece.Bounds, baseColor);
+        _spriteBatch.Draw(_pixel, new Rectangle(piece.Bounds.X, piece.Bounds.Y, piece.Bounds.Width, piece.Bounds.Height - 16), blanket);
+        _spriteBatch.Draw(_pixel, new Rectangle(piece.Bounds.X + 6, piece.Bounds.Bottom - 10, piece.Bounds.Width - 12, 4), Color.White * 0.65f);
+        _font.Draw(_spriteBatch, "床", piece.Center + new Vector2(0f, 12f), 1.3f, Color.White, true, true);
+    }
+
+    private void DrawBlock(MapPiece piece, Color tint)
+    {
+        _spriteBatch.Draw(_tile, piece.Bounds, tint);
+        _spriteBatch.Draw(_pixel, new Rectangle(piece.Bounds.X, piece.Bounds.Y, piece.Bounds.Width, 3), Color.White * 0.28f);
+        _spriteBatch.Draw(_pixel, new Rectangle(piece.Bounds.X, piece.Bounds.Bottom - 3, piece.Bounds.Width, 3), Color.Black * 0.42f);
+    }
+
+    private void DrawTeleporter(MapPiece piece)
+    {
+        float pulse = 0.55f + 0.2f * MathF.Sin((float)_world.Time * 5f);
+        Color ring = new Color(200, 130, 255) * pulse;
+        _spriteBatch.Draw(_pixel, piece.Bounds, new Color(45, 35, 75));
+        Rectangle inner = new(piece.Bounds.X + 8, piece.Bounds.Y + 8, piece.Bounds.Width - 16, piece.Bounds.Height - 16);
+        _spriteBatch.Draw(_pixel, inner, ring);
+        _spriteBatch.Draw(_glow, piece.Center, null, new Color(180, 110, 255) * 0.6f, 0f, new Vector2(64, 64), 0.45f, SpriteEffects.None, 0f);
+        _font.Draw(_spriteBatch, "传送", piece.Center, 1f, Color.White, true, true);
+    }
+
+    private void DrawDrops()
+    {
+        foreach (ResourceDrop drop in _world.Drops)
+        {
+            Color color = drop.Kind switch
+            {
+                ResourceKind.Iron => new Color(220, 225, 235),
+                ResourceKind.Gold => new Color(255, 210, 70),
+                _ => new Color(110, 240, 255)
+            };
+
+            _spriteBatch.Draw(_glow, drop.Position, null, color * 0.32f, 0f, new Vector2(64, 64), 0.28f, SpriteEffects.None, 0f);
+            Rectangle rect = new((int)drop.Position.X - 6, (int)drop.Position.Y - 6, 12, 12);
+            _spriteBatch.Draw(_pixel, rect, color);
+            _spriteBatch.Draw(_pixel, new Rectangle(rect.X + 2, rect.Y + 2, 8, 8), Color.White * 0.35f);
+        }
+    }
+
+    private void DrawBeacons()
+    {
+        foreach (Beacon beacon in _world.Beacons)
+        {
+            Color teamColor = TeamPalette.Color(beacon.Team);
+            float pulse = 0.55f + 0.25f * MathF.Sin((float)_world.Time * 4f + beacon.Id);
+
+            if (beacon.Active)
+            {
+                Color beamColor = teamColor * (beacon.Disrupted ? 0.22f : pulse);
+                Rectangle beam = new((int)beacon.Position.X - 13, (int)beacon.Position.Y - 190, 26, 190);
+                _spriteBatch.Draw(_pixel, beam, beamColor);
+                _spriteBatch.Draw(_glow, beacon.Position, null, beamColor * 0.8f, 0f, new Vector2(64, 64), 1.05f, SpriteEffects.None, 0f);
+
+                Rectangle top = new((int)beacon.Position.X - 14, (int)beacon.Position.Y - 190, 28, 26);
+                _spriteBatch.Draw(_pixel, top, teamColor);
+                _spriteBatch.Draw(_pixel, new Rectangle(top.X + 5, top.Y + 5, top.Width - 10, top.Height - 10), Color.White * 0.4f);
+            }
+            else
+            {
+                float progress = 1f - MathHelper.Clamp(beacon.DeployTimer / 3f, 0f, 1f);
+                Color deployColor = Color.Lerp(Color.DimGray, teamColor, progress);
+                int height = (int)(26f + 150f * progress);
+                Rectangle beam = new((int)beacon.Position.X - 10, (int)beacon.Position.Y - height, 20, height);
+                _spriteBatch.Draw(_pixel, beam, deployColor * 0.35f);
+                _spriteBatch.Draw(_glow, beacon.Position, null, deployColor * 0.45f, 0f, new Vector2(64, 64), 0.8f, SpriteEffects.None, 0f);
+                _font.Draw(_spriteBatch, beacon.DeployTimer.ToString("0.0"), beacon.Position - new Vector2(0f, 36f), 1.5f, Color.White, true, true);
+            }
+
+            Rectangle pad = new((int)beacon.Position.X - 15, (int)beacon.Position.Y - 15, 30, 30);
+            _spriteBatch.Draw(_pixel, pad, new Color(40, 46, 58));
+            _spriteBatch.Draw(_pixel, new Rectangle(pad.X + 4, pad.Y + 4, 22, 22), teamColor);
+
+            if (beacon.Disrupted)
+            {
+                _font.Draw(_spriteBatch, "已干扰", beacon.Position - new Vector2(0f, 34f), 1.4f, Color.OrangeRed, true, true);
+            }
+
+            if (_world.Controlled.RespawnBeaconId == beacon.Id)
+            {
+                _font.Draw(_spriteBatch, "重生", beacon.Position - new Vector2(0f, 48f), 1.3f, Color.White, true, true);
+            }
+        }
+    }
+
+    private void DrawPlayers()
+    {
+        _alivePlayersBuffer.Clear();
+        for (int i = 0; i < _world.Players.Count; i++)
+        {
+            Player candidate = _world.Players[i];
+            if (candidate.Alive)
+            {
+                _alivePlayersBuffer.Add(candidate);
+            }
+        }
+        _alivePlayersBuffer.Sort(ComparePlayersByY);
+
+        for (int playerIndex = 0; playerIndex < _alivePlayersBuffer.Count; playerIndex++)
+        {
+            Player player = _alivePlayersBuffer[playerIndex];
+            Color body = player.HitFlashTimer > 0f ? Color.Red : player.DisplayColor;
+            Rectangle rect = new((int)player.Position.X - 15, (int)player.Position.Y - 15, 30, 30);
+            _spriteBatch.Draw(_pixel, new Rectangle(rect.X + 3, rect.Y + 5, rect.Width, rect.Height), Color.Black * 0.45f);
+            _spriteBatch.Draw(_pixel, rect, body);
+            _spriteBatch.Draw(_pixel, new Rectangle(rect.X + 2, rect.Y + 2, rect.Width - 4, rect.Height - 4), Color.White * 0.22f);
+
+            Vector2 direction = player.Facing.LengthSquared() > 0.01f ? Vector2.Normalize(player.Facing) : new Vector2(1f, 0f);
+            Rectangle visor = new(
+                (int)(player.Position.X + direction.X * 9f) - 4,
+                (int)(player.Position.Y + direction.Y * 9f) - 4,
+                8,
+                8);
+            _spriteBatch.Draw(_pixel, visor, new Color(20, 24, 32));
+
+            if (player.ArmorLevel > 0)
+            {
+                Color armor = player.ArmorLevel == 1 ? new Color(190, 200, 210) : new Color(90, 220, 255);
+                Color dark = armor * 0.45f;
+                Rectangle helmet = new(rect.X + 3, rect.Y + 3, rect.Width - 6, rect.Height - 6);
+                _spriteBatch.Draw(_pixel, helmet, armor * 0.92f);
+                _spriteBatch.Draw(_pixel, new Rectangle(helmet.X, helmet.Y, helmet.Width, 3), dark);
+                _spriteBatch.Draw(_pixel, new Rectangle(helmet.X, helmet.Bottom - 3, helmet.Width, 3), dark);
+                _spriteBatch.Draw(_pixel, new Rectangle(helmet.X, helmet.Y, 3, helmet.Height), dark);
+                _spriteBatch.Draw(_pixel, new Rectangle(helmet.Right - 3, helmet.Y, 3, helmet.Height), dark);
+                _spriteBatch.Draw(_pixel, new Rectangle(helmet.X + 4, helmet.Y + 3, helmet.Width - 8, 2), Color.White * 0.45f);
+                _spriteBatch.Draw(_pixel, visor, new Color(20, 24, 32));
+            }
+
+            if (player.CurrentItem == ItemType.Sword)
+            {
+                Color swordColor = player.SwordLevel switch
+                {
+                    1 => new Color(150, 150, 150),
+                    2 => new Color(220, 220, 255),
+                    3 => new Color(80, 220, 255),
+                    _ => new Color(150, 110, 60)
+                };
+                float swordAngle = MathF.Atan2(direction.Y, direction.X);
+                Vector2 side = new(-direction.Y, direction.X);
+                Vector2 hand = player.Position + direction * 9f + side * 5f;
+                float swordLength = 18f + player.SwordLevel * 4f;
+                _spriteBatch.Draw(
+                    _pixel,
+                    hand,
+                    null,
+                    swordColor,
+                    swordAngle,
+                    Vector2.Zero,
+                    new Vector2(swordLength, 3f),
+                    SpriteEffects.None,
+                    0f);
+
+                if (player.SwingTime > 0f)
+                {
+                    float swingProgress = 1f - MathHelper.Clamp(player.SwingTime / 0.25f, 0f, 1f);
+                    float slashAlpha = MathHelper.Clamp(player.SwingTime / 0.25f, 0f, 1f);
+                    float baseAngle = MathF.Atan2(direction.Y, direction.X);
+                    float startAngle = baseAngle - 0.65f;
+                    float endAngle = startAngle + swingProgress * 1.3f;
+
+                    for (int i = 0; i < 7; i++)
+                    {
+                        float t = i / 6f;
+                        float angle = startAngle + (endAngle - startAngle) * t;
+                        _spriteBatch.Draw(
+                            _pixel,
+                            player.Position,
+                            null,
+                            swordColor * slashAlpha * 0.72f,
+                            angle,
+                            new Vector2(0f, 0.5f),
+                            new Vector2(44f, 6f),
+                            SpriteEffects.None,
+                            0f);
+                    }
+                }
+            }
+            else
+            {
+                Vector2 hand = player.Position + direction * 18f;
+                switch (player.CurrentItem)
+                {
+                    case ItemType.SpyDetector:
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 5, (int)hand.Y - 5, 10, 10), new Color(120, 220, 255));
+                        break;
+                    case ItemType.GoldenApple:
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 5, (int)hand.Y - 4, 10, 10), Color.Red);
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 1, (int)hand.Y - 8, 5, 3), Color.Green);
+                        break;
+                    case ItemType.Blocks:
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 5, (int)hand.Y - 5, 10, 10), player.DisplayColor);
+                        break;
+                    case ItemType.BeaconKit:
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 5, (int)hand.Y - 5, 10, 10), Color.Gold);
+                        break;
+                    case ItemType.Scissors:
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 6, (int)hand.Y - 2, 12, 4), new Color(190, 190, 200));
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 2, (int)hand.Y - 6, 4, 12), new Color(190, 190, 200));
+                        break;
+                    case ItemType.Bow:
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 8, (int)hand.Y - 2, 16, 3), new Color(150, 110, 60));
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 6, (int)hand.Y - 6, 2, 12), new Color(220, 220, 220));
+                        break;
+                    case ItemType.Tnt:
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 6, (int)hand.Y - 6, 12, 12), Color.Red);
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 4, (int)hand.Y - 4, 8, 3), Color.White);
+                        break;
+                    case ItemType.Fireball:
+                        _spriteBatch.Draw(_glow, hand, null, new Color(255, 120, 40) * 0.7f, 0f, new Vector2(64, 64), 0.25f, SpriteEffects.None, 0f);
+                        _spriteBatch.Draw(_pixel, new Rectangle((int)hand.X - 4, (int)hand.Y - 4, 8, 8), new Color(255, 150, 50));
+                        break;
+                }
+            }
+
+            float healthWidth = 34f * (player.Health / player.MaxHealth);
+            Rectangle bar = new((int)player.Position.X - 17, (int)player.Position.Y - 32, 34, 5);
+            _spriteBatch.Draw(_pixel, bar, Color.Black * 0.75f);
+            _spriteBatch.Draw(_pixel, new Rectangle(bar.X, bar.Y, (int)healthWidth, bar.Height), Color.Lerp(Color.Red, Color.Green, player.Health / player.MaxHealth));
+
+            _font.Draw(_spriteBatch, player.Name, player.Position - new Vector2(0f, 46f), 1.25f, body, true, true);
+            if (player.IsDisguised)
+            {
+                _font.Draw(_spriteBatch, "?", player.Position + new Vector2(0f, 24f), 1.3f, body, true, true);
+            }
+
+            if (player.IsControlled)
+            {
+                string item = player.CurrentItem switch
+                {
+                    ItemType.SpyDetector => "识破",
+                    ItemType.GoldenApple => "金苹果",
+                    ItemType.Scissors => "剪刀",
+                    ItemType.Bow => "弓",
+                    ItemType.Tnt => "TNT",
+                    ItemType.Fireball => "烈焰弹",
+                    _ => "剑"
+                };
+                _font.Draw(_spriteBatch, item, player.Position + new Vector2(0f, 26f), 1.2f, Color.White, true, true);
+            }
+        }
+    }
+
+    private void DrawFloatingTexts()
+    {
+        foreach (FloatingText text in _world.Texts)
+        {
+            float alpha = 1f - text.Age / text.Duration;
+            _font.Draw(_spriteBatch, text.Text, text.Position, 1.2f, text.Color * alpha, true, true);
+        }
+    }
+
+    private void DrawParticles()
+    {
+        foreach (Particle particle in _world.Particles)
+        {
+            float alpha = 1f - particle.Age / particle.Duration;
+            int size = Math.Max(1, (int)particle.Size);
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle((int)particle.Position.X - size / 2, (int)particle.Position.Y - size / 2, size, size),
+                particle.Color * alpha);
+        }
+    }
+
+    private void DrawProjectiles()
+    {
+        foreach (Projectile projectile in _world.Projectiles)
+        {
+            switch (projectile.Kind)
+            {
+                case ProjectileKind.Meteor:
+                    if (projectile.Fuse > 0f)
+                    {
+                        float progress = 1f - MathHelper.Clamp(
+                            projectile.Fuse / Balance.NetherMeteorWarningTime,
+                            0f,
+                            1f);
+                        float pulse = 0.55f + 0.3f * MathF.Sin((float)_world.Time * 10f);
+                        int warningSize = 34 + (int)(progress * 28f);
+                        _spriteBatch.Draw(
+                            _glow,
+                            projectile.Position,
+                            null,
+                            new Color(255, 80, 25) * (0.2f + progress * 0.35f),
+                            0f,
+                            new Vector2(64f),
+                            0.55f,
+                            SpriteEffects.None,
+                            0f);
+                        DrawMapRing(projectile.Position, warningSize, new Color(255, 145, 55) * pulse);
+                        _spriteBatch.Draw(
+                            _pixel,
+                            new Rectangle(
+                                (int)projectile.Position.X - warningSize / 2,
+                                (int)projectile.Position.Y - 2,
+                                warningSize,
+                                4),
+                            new Color(255, 205, 90) * progress);
+                    }
+                    else
+                    {
+                        Vector2 direction = projectile.Velocity.LengthSquared() > 0.01f
+                            ? Vector2.Normalize(projectile.Velocity)
+                            : new Vector2(0f, 1f);
+                        Vector2 tail = projectile.Position - direction * 82f;
+                        DrawHotbarLine(tail, projectile.Position, new Color(255, 78, 20) * 0.6f, 12f);
+                        DrawHotbarLine(tail + direction * 20f, projectile.Position, new Color(255, 170, 45) * 0.75f, 6f);
+                        _spriteBatch.Draw(
+                            _glow,
+                            projectile.Position,
+                            null,
+                            new Color(255, 95, 24) * 0.9f,
+                            0f,
+                            new Vector2(64f),
+                            0.8f,
+                            SpriteEffects.None,
+                            0f);
+                        _spriteBatch.Draw(
+                            _pixel,
+                            new Rectangle((int)projectile.Position.X - 10, (int)projectile.Position.Y - 10, 20, 20),
+                            new Color(255, 130, 35));
+                    }
+                    break;
+                case ProjectileKind.Arrow:
+                    _spriteBatch.Draw(_pixel, new Rectangle((int)projectile.Position.X - 1, (int)projectile.Position.Y - 7, 2, 14), Color.White);
+                    break;
+                case ProjectileKind.Fireball:
+                    _spriteBatch.Draw(_glow, projectile.Position, null, new Color(255, 120, 40) * 0.8f, 0f, new Vector2(64, 64), 0.6f, SpriteEffects.None, 0f);
+                    _spriteBatch.Draw(_pixel, new Rectangle((int)projectile.Position.X - 5, (int)projectile.Position.Y - 5, 10, 10), new Color(255, 150, 50));
+                    break;
+                case ProjectileKind.Tnt:
+                    _spriteBatch.Draw(_pixel, new Rectangle((int)projectile.Position.X - 8, (int)projectile.Position.Y - 8, 16, 16), Color.Red);
+                    _spriteBatch.Draw(_pixel, new Rectangle((int)projectile.Position.X - 5, (int)projectile.Position.Y - 6, 10, 4), Color.White);
+                    _font.Draw(_spriteBatch, "TNT", projectile.Position, 0.7f, Color.White, true, true);
+                    break;
+            }
+        }
+    }
+
+    private void DrawHud()
+    {
+        if (IsModalUi(_world.Ui))
+        {
+            DrawActiveModalUi();
+            return;
+        }
+
+        Player player = _world.Controlled;
+        int topRightX = ScreenWidth - HudMargin - TopHudPanelWidth;
+
+        DrawPlayerStatusPanel(player);
+        DrawBedStatusPanel(player, topRightX);
+
+        if (_world.FinalBattleStarted)
+        {
+            int alivePanelY = HudMargin + TopHudPanelHeight + 10;
+            Rectangle alivePanel = new(topRightX, alivePanelY, TopHudPanelWidth, 104);
+            _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, alivePanel, _hudOpacity, borderPixels: 16);
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(alivePanel.X + 12, alivePanel.Y + 4, alivePanel.Width - 24, 2),
+                UiTheme.WithAlpha(UiTheme.CrimsonBlood, _hudOpacity * 0.85f));
+            _font.Draw(_spriteBatch, "剩余人数", new Vector2(topRightX + TopHudPanelWidth / 2f, alivePanelY + 20), 1.15f, UiTheme.WithAlpha(UiTheme.TarnishedGold, _hudOpacity), true, true);
+            float aliveCursor = topRightX + 20;
+            foreach (TeamColor team in TeamPalette.All)
+            {
+                string segment = TeamPalette.Name(team)[0].ToString() + _world.Players.Count(p => p.Alive && p.Team == team);
+                _font.Draw(_spriteBatch, segment, new Vector2(aliveCursor, alivePanelY + 52), 1.35f, UiTheme.WithAlpha(TeamPalette.Color(team), _hudOpacity), false, true);
+                aliveCursor += _font.Measure(segment, 1.35f).X + _font.Measure("  ", 1.35f).X;
+            }
+        }
+
+        float countdownSeconds = Balance.FinalBattleTime - _world.Time;
+        TimeSpan remaining = TimeSpan.FromSeconds(Math.Max(0f, countdownSeconds));
+        string centerText = _world.SessionType == GameSessionType.Tutorial
+            ? "新手教程"
+            : _world.FinalBattleStarted
+                ? "最终决战中"
+                : "最终决战 " + remaining.Minutes.ToString("00") + ":" + remaining.Seconds.ToString("00");
+        float centerTextScale = _world.FinalBattleStarted ? 1.15f : 1.05f;
+        int centerPanelWidth = Math.Max(
+            236,
+            (int)_font.Measure(centerText, centerTextScale).X + 64);
+        int centerPanelX = (ScreenWidth - centerPanelWidth) / 2;
+        Rectangle centerBanner = new(centerPanelX, 12, centerPanelWidth, 44);
+        if (_world.FinalBattleStarted && _world.SessionType != GameSessionType.Tutorial)
+        {
+            _uiSkin.DrawEventBanner(
+                _spriteBatch,
+                _pixel,
+                centerBanner,
+                _hudOpacity,
+                UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.35f));
+            _font.Draw(_spriteBatch, centerText, new Vector2(ScreenWidth / 2f, centerBanner.Center.Y), centerTextScale, UiTheme.WithAlpha(UiTheme.TarnishedGold, _hudOpacity), true, true);
+        }
+        else
+        {
+            Color? bannerTint = _world.SessionType == GameSessionType.Tutorial
+                ? (Color?)UiTheme.Mix(Color.White, UiTheme.Green, 0.25f)
+                : null;
+            _uiSkin.DrawEventBanner(_spriteBatch, _pixel, centerBanner, _hudOpacity, bannerTint);
+            Color centerColor = _world.SessionType == GameSessionType.Tutorial
+                ? UiTheme.Green
+                : UiTheme.BoneWhite;
+            _font.Draw(_spriteBatch, centerText, new Vector2(ScreenWidth / 2f, centerBanner.Center.Y), centerTextScale, UiTheme.WithAlpha(centerColor, _hudOpacity), true, true);
+        }
+
+        DrawHotbar(player);
+        DrawVoidWarning(player);
+        DrawMapEventBanner(player);
+
+        if (!player.Alive)
+        {
+            Rectangle deathPanel = new(340, 190, 600, 170);
+            _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, deathPanel, 0.96f, UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.18f));
+            if (_world.IsBedAlive(player.Team))
+            {
+                _font.Draw(_spriteBatch, "你已死亡", new Vector2(ScreenWidth / 2f, 250f), 2.4f, UiTheme.CrimsonBlood, true, true);
+                _font.Draw(_spriteBatch, "重生倒计时 " + Math.Max(0f, player.RespawnTimer).ToString("0.0"), new Vector2(ScreenWidth / 2f, 315f), 1.7f, UiTheme.SoulCyan, true, true);
+            }
+            else
+            {
+                _font.Draw(_spriteBatch, "你的床已被摧毁", new Vector2(ScreenWidth / 2f, 250f), 2.2f, UiTheme.CrimsonBlood, true, true);
+                _font.Draw(_spriteBatch, "无法重生，等待队伍淘汰", new Vector2(ScreenWidth / 2f, 315f), 1.6f, UiTheme.TextMuted, true, true);
+            }
+        }
+
+        if (_world.Ui == UiMode.Pause)
+        {
+            DrawPauseMenu();
+        }
+
+        if (_world.SessionType == GameSessionType.Tutorial && _world.Ui != UiMode.Pause)
+        {
+            DrawTutorialOverlay();
+        }
+    }
+
+    private void DrawPlayerStatusPanel(Player player)
+    {
+        Rectangle panel = new(HudMargin, HudMargin, TopHudPanelWidth, ResourceHudPanelHeight);
+        Color teamColor = TeamPalette.Color(player.Team);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, _hudOpacity, borderPixels: 16);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 12, panel.Y + 4, panel.Width - 24, 2),
+            UiTheme.WithAlpha(UiTheme.Mix(UiTheme.TarnishedGold, teamColor, 0.35f), _hudOpacity * 0.85f));
+        _font.Draw(
+            _spriteBatch,
+            "资源",
+            new Vector2(panel.X + 16, panel.Y + 18),
+            0.9f,
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, _hudOpacity),
+            false,
+            true);
+
+        float hpRatio = player.MaxHealth > 0f ? MathHelper.Clamp(player.Health / player.MaxHealth, 0f, 1f) : 0f;
+        Rectangle hpBar = new(panel.X + 76, panel.Y + 11, 240, 16);
+        _uiSkin.DrawHpBar(_spriteBatch, _pixel, hpBar, hpRatio, _hudOpacity);
+        _font.Draw(
+            _spriteBatch,
+            (int)Math.Ceiling(player.Health) + "/" + (int)player.MaxHealth,
+            hpBar.Center.ToVector2(),
+            0.72f,
+            UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity),
+            true,
+            true);
+
+        _font.Draw(
+            _spriteBatch,
+            TeamPalette.Name(player.Team),
+            new Vector2(panel.Right - 16, panel.Y + 18),
+            0.9f,
+            UiTheme.WithAlpha(teamColor, _hudOpacity),
+            true,
+            true);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 14, panel.Y + 37, panel.Width - 28, 1),
+            UiTheme.WithAlpha(UiTheme.Border, _hudOpacity * 0.45f));
+
+        DrawHudStat(panel.X + 14, panel.Y + 47, _uiSkin.GetResourceIcon(ResourceKind.Iron), Color.White, UiTheme.TextMuted, "铁", player.Iron.ToString());
+        DrawHudStat(panel.X + 114, panel.Y + 47, _uiSkin.GetResourceIcon(ResourceKind.Gold), Color.White, UiTheme.TarnishedGold, "金", player.Gold.ToString());
+        DrawHudStat(panel.X + 214, panel.Y + 47, _uiSkin.GetResourceIcon(ResourceKind.Diamond), Color.White, UiTheme.SoulCyan, "钻", player.Diamond.ToString());
+        DrawHudStat(panel.X + 314, panel.Y + 47, _uiSkin.IconBlock, Color.White, UiTheme.SoulCyan, "方块", player.Blocks.ToString());
+
+        Texture2D? armorIcon = _uiSkin.GetArmorIcon(player.ArmorLevel) ?? _uiSkin.IconIronArmor;
+        Color armorIconTint = player.ArmorLevel > 0 ? Color.White : UiTheme.WithAlpha(UiTheme.TextMuted, 0.45f);
+        DrawHudStat(
+            panel.X + 14,
+            panel.Y + 75,
+            armorIcon,
+            armorIconTint,
+            player.ArmorLevel > 0 ? UiTheme.BoneWhite : UiTheme.TextMuted,
+            "甲",
+            "Lv" + player.ArmorLevel);
+        DrawHudStat(
+            panel.X + 114,
+            panel.Y + 75,
+            _uiSkin.IconBeacon,
+            player.BeaconKits > 0 ? Color.White : UiTheme.WithAlpha(UiTheme.TextMuted, 0.45f),
+            player.BeaconKits > 0 ? UiTheme.TarnishedGold : UiTheme.TextMuted,
+            "信标",
+            player.BeaconKits.ToString());
+        DrawHudStat(
+            panel.X + 214,
+            panel.Y + 75,
+            _uiSkin.IconSpyMask,
+            player.IsDisguised ? UiTheme.Mix(Color.White, player.DisplayColor, 0.45f) : UiTheme.WithAlpha(UiTheme.TextMuted, 0.42f),
+            player.IsDisguised ? player.DisplayColor : UiTheme.TextMuted,
+            "伪装",
+            player.IsDisguised ? TeamPalette.Name(player.DisplayTeam) : "关");
+        DrawHudStat(
+            panel.X + 314,
+            panel.Y + 75,
+            _uiSkin.IconSpeedPotion,
+            player.SpeedBoostTimer > 0f ? Color.White : UiTheme.WithAlpha(UiTheme.TextMuted, 0.42f),
+            player.SpeedBoostTimer > 0f ? UiTheme.Green : UiTheme.TextMuted,
+            "加速",
+            player.SpeedBoostTimer > 0f
+                ? player.SpeedBoostTimer.ToString("0.0") + "s"
+                : "--");
+    }
+
+    private void DrawHudStat(float x, float y, Texture2D? icon, Color iconTint, Color accent, string label, string value)
+    {
+        if (icon != null)
+        {
+            _uiSkin.DrawIconFit(
+                _spriteBatch,
+                icon,
+                new Rectangle((int)x, (int)y + 1, 16, 16),
+                UiTheme.WithAlpha(iconTint, _hudOpacity));
+        }
+        else
+        {
+            _spriteBatch.Draw(_pixel, new Rectangle((int)x + 5, (int)y + 6, 6, 6), UiTheme.WithAlpha(accent, _hudOpacity));
+        }
+
+        const float labelScale = 0.78f;
+        bool valueUsesSystemFont = false;
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (value[i] > 127)
+            {
+                valueUsesSystemFont = true;
+                break;
+            }
+        }
+        float valueScale = valueUsesSystemFont ? 0.88f : 1.22f;
+        Vector2 labelSize = _font.Measure(label, labelScale);
+        Vector2 valueSize = _font.Measure(value, valueScale);
+        float rowCenter = y + 9f;
+        float labelX = x + 19f;
+        float valueX = label.Length > 1 ? x + 53f : x + 38f;
+        _font.Draw(
+            _spriteBatch,
+            label,
+            new Vector2(labelX, rowCenter - labelSize.Y / 2f),
+            labelScale,
+            UiTheme.WithAlpha(UiTheme.TextMuted, _hudOpacity),
+            false,
+            true);
+        _font.Draw(
+            _spriteBatch,
+            value,
+            new Vector2(valueX, rowCenter - valueSize.Y / 2f),
+            valueScale,
+            UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity),
+            false,
+            true);
+    }
+
+    private void DrawBedStatusPanel(Player player, int x)
+    {
+        Rectangle panel = new(x, HudMargin, TopHudPanelWidth, TopHudPanelHeight);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, _hudOpacity, borderPixels: 16);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 12, panel.Y + 4, panel.Width - 24, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, _hudOpacity * 0.75f));
+        _font.Draw(
+            _spriteBatch,
+            "队伍床耐久",
+            new Vector2(panel.X + 16, panel.Y + 18),
+            0.9f,
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, _hudOpacity),
+            false,
+            true);
+        _font.Draw(
+            _spriteBatch,
+            "击杀 " + player.KillCount,
+            new Vector2(panel.Right - 16, panel.Y + 17),
+            0.86f,
+            UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity),
+            true,
+            true);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 14, panel.Y + 37, panel.Width - 28, 1),
+            UiTheme.WithAlpha(UiTheme.Border, _hudOpacity * 0.45f));
+
+        for (int i = 0; i < TeamPalette.All.Length; i++)
+        {
+            TeamColor team = TeamPalette.All[i];
+            float hp = _world.BedHealth.TryGetValue(team, out float value) ? value : 0f;
+            bool bedAlive = hp > 0f;
+            float ratio = MathHelper.Clamp(hp / 180f, 0f, 1f);
+            int cellX = panel.X + 16 + (i % 2) * 202;
+            int cellY = panel.Y + 45 + (i / 2) * 38;
+            Color color = TeamPalette.Color(team);
+
+            Rectangle crestRect = new(cellX, cellY - 1, 16, 16);
+            Color crestTint = bedAlive
+                ? UiTheme.WithAlpha(UiTheme.Mix(color, UiTheme.BoneWhite, 0.25f), _hudOpacity)
+                : UiTheme.WithAlpha(UiTheme.CrimsonBlood * 0.45f, _hudOpacity);
+            _uiSkin.DrawIconFit(_spriteBatch, _uiSkin.IconBedCrest, crestRect, crestTint);
+
+            _font.Draw(
+                _spriteBatch,
+                TeamPalette.Name(team),
+                new Vector2(cellX + 20, cellY),
+                0.82f,
+                UiTheme.WithAlpha(bedAlive ? color : UiTheme.TextMuted, _hudOpacity),
+                false,
+                true);
+            string healthText = bedAlive ? ((int)Math.Ceiling(hp)).ToString() : "破";
+            _font.Draw(
+                _spriteBatch,
+                healthText,
+                new Vector2(cellX + 176, cellY),
+                0.78f,
+                UiTheme.WithAlpha(bedAlive ? UiTheme.BoneWhite : UiTheme.CrimsonBlood, _hudOpacity),
+                true,
+                true);
+
+            Rectangle bar = new(cellX, cellY + 18, 176, 10);
+            _uiSkin.DrawBedBar(_spriteBatch, _pixel, bar, ratio, bedAlive ? _hudOpacity : _hudOpacity * 0.55f);
+        }
+    }
+
+    private void DrawHotbar(Player player)
+    {
+        MouseState mouse = Mouse.GetState();
+        int hovered = GetHotbarHoveredIndex(mouse);
+        Rectangle firstSlot = GetHotbarSlotBounds(0);
+        Rectangle lastSlot = GetHotbarSlotBounds(6);
+        Rectangle hotbarBackdrop = new(
+            firstSlot.X - 8,
+            firstSlot.Y - 8,
+            lastSlot.Right - firstSlot.Left + 16,
+            firstSlot.Height + 16);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, hotbarBackdrop, _hudOpacity * 0.94f, borderPixels: 16);
+
+        for (int i = 0; i < 7; i++)
+        {
+            Rectangle bounds = GetHotbarSlotBounds(i);
+            bool unlocked = IsHotbarSlotUnlocked(player, i);
+            bool selected = unlocked && player.SelectedItem == i;
+            bool hover = hovered == i;
+            ItemType item = GetHotbarItemType(i);
+            UiSlotStyle slotStyle = selected
+                ? (item == ItemType.SpyDetector ? UiSlotStyle.Soul : UiSlotStyle.Selected)
+                : (hover && unlocked ? UiSlotStyle.Soul : UiSlotStyle.Normal);
+
+            Texture2D? icon = _uiSkin.GetBedwarsItemIcon(item, player.SwordLevel);
+            Color iconTint = unlocked ? Color.White : UiTheme.WithAlpha(UiTheme.TextMuted, 0.35f);
+            _uiSkin.DrawSlot(
+                _spriteBatch,
+                _pixel,
+                bounds,
+                slotStyle,
+                icon,
+                _hudOpacity,
+                iconPadding: 9,
+                iconTint: iconTint);
+
+            if (icon == null)
+            {
+                DrawHotbarItemIcon(player, i, bounds, unlocked ? _hudOpacity : 0.24f * _hudOpacity);
+            }
+
+            Color keyColor = selected
+                ? UiTheme.TarnishedGold
+                : (unlocked ? UiTheme.BoneWhite : UiTheme.TextMuted * 0.65f);
+            _font.Draw(
+                _spriteBatch,
+                (i + 1).ToString(),
+                new Vector2(bounds.X + 5, bounds.Y + 3),
+                0.75f,
+                UiTheme.WithAlpha(keyColor, _hudOpacity),
+                false,
+                true);
+
+            string? count = GetHotbarCountText(player, i);
+            if (!string.IsNullOrEmpty(count))
+            {
+                float scale = count.Length > 2 ? 0.66f : 0.82f;
+                Vector2 size = _font.Measure(count, scale);
+                Color countColor = selected
+                    ? UiTheme.TarnishedGold
+                    : (unlocked ? UiTheme.BoneWhite : UiTheme.TextMuted * 0.65f);
+                _font.Draw(
+                    _spriteBatch,
+                    count,
+                    new Vector2(bounds.Right - size.X - 5, bounds.Bottom - size.Y - 4),
+                    scale,
+                    UiTheme.WithAlpha(countColor, _hudOpacity),
+                    false,
+                    true);
+            }
+        }
+
+        int hotbarWidth = lastSlot.Right - firstSlot.Left;
+        Rectangle health = new(firstSlot.X, firstSlot.Y - 28, hotbarWidth, 20);
+        float healthRatio = player.MaxHealth > 0f ? MathHelper.Clamp(player.Health / player.MaxHealth, 0f, 1f) : 0f;
+        _uiSkin.DrawHpBar(_spriteBatch, _pixel, health, healthRatio, _hudOpacity);
+        string healthText = (int)Math.Ceiling(player.Health) + " / " + (int)player.MaxHealth;
+        if (player.TeleportCooldown > 0f)
+        {
+            healthText += "   传送 " + player.TeleportCooldown.ToString("0.0");
+        }
+        _font.Draw(_spriteBatch, healthText, health.Center.ToVector2(), 1.02f, UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity), true, true);
+    }
+
+    private static ItemType GetHotbarItemType(int slot)
+    {
+        return slot switch
+        {
+            0 => ItemType.Sword,
+            1 => ItemType.SpyDetector,
+            2 => ItemType.GoldenApple,
+            3 => ItemType.Scissors,
+            4 => ItemType.Bow,
+            5 => ItemType.Tnt,
+            6 => ItemType.Fireball,
+            _ => ItemType.Sword
+        };
+    }
+
+    private void DrawVoidWarning(Player player)
+    {
+        if (!player.Alive || !player.IsFalling)
+        {
+            return;
+        }
+
+        float remaining = Math.Max(0f, Balance.VoidFallDelay - player.FallTimer);
+        float pulse = 0.76f + 0.24f * MathF.Sin((float)_world.Time * 10f);
+        Rectangle warning = new(ScreenWidth / 2 - 230, 148, 460, 72);
+        _uiSkin.DrawEventBanner(
+            _spriteBatch,
+            _pixel,
+            warning,
+            pulse * _hudOpacity,
+            UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.45f));
+        _font.Draw(
+            _spriteBatch,
+            "虚空警告",
+            new Vector2(warning.Center.X, warning.Y + 23),
+            1.85f,
+            UiTheme.WithAlpha(UiTheme.BoneWhite, pulse * _hudOpacity),
+            true,
+            true);
+        _font.Draw(
+            _spriteBatch,
+            "坠落倒计时 " + remaining.ToString("0.0") + "s",
+            new Vector2(warning.Center.X, warning.Y + 52),
+            1.15f,
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, pulse * _hudOpacity),
+            true,
+            true);
+    }
+
+    private bool TryGetIncomingMeteorFuse(out float minFuse)
+    {
+        minFuse = float.MaxValue;
+        for (int i = 0; i < _world.Projectiles.Count; i++)
+        {
+            Projectile projectile = _world.Projectiles[i];
+            if (projectile.Kind == ProjectileKind.Meteor && projectile.Fuse > 0f && projectile.Fuse < minFuse)
+            {
+                minFuse = projectile.Fuse;
+            }
+        }
+
+        return minFuse < float.MaxValue;
+    }
+
+    private void DrawMapEventBanner(Player player)
+    {
+        if (!player.Alive || player.IsFalling)
+        {
+            return;
+        }
+
+        if (_world.ActiveMapEvent == MapEventKind.None ||
+            _world.MapEventPhase == MapEventPhase.None)
+        {
+            if (TryGetIncomingMeteorFuse(out float meteorFuse))
+            {
+                Rectangle meteorBanner = new(ScreenWidth / 2 - 210, 148, 420, 64);
+                _uiSkin.DrawEventBanner(
+                    _spriteBatch,
+                    _pixel,
+                    meteorBanner,
+                    _hudOpacity,
+                    UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.42f));
+                _font.Draw(
+                    _spriteBatch,
+                    "陨石警告",
+                    new Vector2(meteorBanner.Center.X, meteorBanner.Y + 19),
+                    1.5f,
+                    UiTheme.WithAlpha(UiTheme.TarnishedGold, _hudOpacity),
+                    true,
+                    true);
+                _font.Draw(
+                    _spriteBatch,
+                    "落点锁定  " + Math.Max(0f, meteorFuse).ToString("0.0") + "s",
+                    new Vector2(meteorBanner.Center.X, meteorBanner.Y + 46),
+                    1.0f,
+                    UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity),
+                    true,
+                    true);
+            }
+
+            return;
+        }
+
+        bool sandstorm = _world.ActiveMapEvent == MapEventKind.Sandstorm;
+        string name = sandstorm ? "沙尘暴" : "极寒风暴";
+        string status = _world.MapEventPhase == MapEventPhase.Warning
+            ? "即将来袭  " + Math.Max(0f, _world.MapEventTimer).ToString("0.0") + "s"
+            : "持续中  " + Math.Max(0f, _world.MapEventTimer).ToString("0.0") + "s";
+        Color accent = sandstorm ? UiTheme.TarnishedGold : UiTheme.SoulCyan;
+        Color bannerTint = sandstorm
+            ? UiTheme.Mix(Color.White, UiTheme.TarnishedGold, 0.32f)
+            : UiTheme.Mix(Color.White, UiTheme.SoulCyan, 0.32f);
+        Rectangle banner = new(ScreenWidth / 2 - 210, 148, 420, 64);
+        _uiSkin.DrawEventBanner(_spriteBatch, _pixel, banner, _hudOpacity, bannerTint);
+        _font.Draw(
+            _spriteBatch,
+            name,
+            new Vector2(banner.Center.X, banner.Y + 19),
+            1.55f,
+            UiTheme.WithAlpha(accent, _hudOpacity),
+            true,
+            true);
+        _font.Draw(
+            _spriteBatch,
+            status,
+            new Vector2(banner.Center.X, banner.Y + 46),
+            1.0f,
+            UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity),
+            true,
+            true);
+    }
+
+    private void DrawHotbarItemIcon(Player player, int slot, Rectangle bounds, float alpha)
+    {
+        Vector2 center = bounds.Center.ToVector2();
+        switch (slot)
+        {
+            case 0:
+            {
+                Color blade = player.SwordLevel switch
+                {
+                    >= 3 => new Color(90, 225, 245),
+                    2 => new Color(205, 213, 220),
+                    _ => new Color(145, 150, 155)
+                };
+                DrawHotbarLine(center + new Vector2(-8f, 10f), center + new Vector2(9f, -11f), blade * alpha, 4f);
+                DrawHotbarLine(center + new Vector2(-11f, 4f), center + new Vector2(-2f, 12f), new Color(210, 180, 90) * alpha, 4f);
+                DrawHotbarLine(center + new Vector2(-5f, 12f), center + new Vector2(1f, 17f), new Color(125, 82, 42) * alpha, 4f);
+                break;
+            }
+            case 1:
+            {
+                Color lens = new Color(105, 220, 255) * alpha;
+                _spriteBatch.Draw(_glow, center, null, lens * 0.65f, 0f, new Vector2(64f), 0.2f, SpriteEffects.None, 0f);
+                _spriteBatch.Draw(_pixel, new Rectangle((int)center.X - 11, (int)center.Y - 7, 22, 14), new Color(24, 55, 75) * alpha);
+                DrawMapRing(center, 18, lens);
+                _spriteBatch.Draw(_pixel, new Rectangle((int)center.X - 3, (int)center.Y - 3, 6, 6), Color.White * alpha);
+                break;
+            }
+            case 2:
+            {
+                Color apple = new Color(255, 205, 55) * alpha;
+                _spriteBatch.Draw(_glow, center, null, apple * 0.55f, 0f, new Vector2(64f), 0.22f, SpriteEffects.None, 0f);
+                _spriteBatch.Draw(_pixel, new Rectangle((int)center.X - 10, (int)center.Y - 8, 20, 17), apple);
+                _spriteBatch.Draw(_pixel, new Rectangle((int)center.X - 1, (int)center.Y - 14, 4, 7), new Color(112, 82, 35) * alpha);
+                _spriteBatch.Draw(_pixel, new Rectangle((int)center.X + 3, (int)center.Y - 14, 8, 4), new Color(80, 205, 95) * alpha);
+                break;
+            }
+            case 3:
+            {
+                Color metal = new Color(205, 210, 220) * alpha;
+                DrawHotbarLine(center + new Vector2(-12f, -9f), center + new Vector2(10f, 11f), metal, 4f);
+                DrawHotbarLine(center + new Vector2(12f, -9f), center + new Vector2(-10f, 11f), metal, 4f);
+                DrawMapRing(center, 18, new Color(120, 128, 140) * alpha);
+                break;
+            }
+            case 4:
+            {
+                Color wood = new Color(160, 115, 60) * alpha;
+                Vector2[] arc =
+                {
+                    center + new Vector2(-10f, -14f),
+                    center + new Vector2(-15f, -7f),
+                    center + new Vector2(-16f, 0f),
+                    center + new Vector2(-15f, 7f),
+                    center + new Vector2(-10f, 14f)
+                };
+                for (int i = 0; i < arc.Length - 1; i++)
+                {
+                    DrawHotbarLine(arc[i], arc[i + 1], wood, 3f);
+                }
+                DrawHotbarLine(arc[0], arc[^1], new Color(225, 225, 225) * alpha, 2f);
+                DrawHotbarLine(center + new Vector2(-13f, 0f), center + new Vector2(13f, 0f), new Color(210, 180, 90) * alpha, 2f);
+                break;
+            }
+            case 5:
+            {
+                Color red = new Color(205, 55, 45) * alpha;
+                Rectangle body = new((int)center.X - 11, (int)center.Y - 9, 22, 18);
+                _spriteBatch.Draw(_pixel, body, red);
+                _spriteBatch.Draw(_pixel, new Rectangle(body.X, body.Y + 6, body.Width, 5), new Color(235, 230, 215) * alpha);
+                _font.Draw(_spriteBatch, "TNT", center, 0.58f, Color.White * alpha, true, true);
+                break;
+            }
+            case 6:
+            {
+                Color fire = new Color(255, 135, 45) * alpha;
+                _spriteBatch.Draw(_glow, center, null, fire * 0.75f, 0f, new Vector2(64f), 0.28f, SpriteEffects.None, 0f);
+                _spriteBatch.Draw(_pixel, new Rectangle((int)center.X - 7, (int)center.Y - 7, 14, 14), fire);
+                _spriteBatch.Draw(_pixel, new Rectangle((int)center.X - 3, (int)center.Y - 3, 6, 6), new Color(255, 230, 120) * alpha);
+                break;
+            }
+        }
+    }
+
+    private void DrawHotbarLine(Vector2 start, Vector2 end, Color color, float thickness)
+    {
+        Vector2 delta = end - start;
+        float length = delta.Length();
+        if (length <= 0.01f)
+        {
+            return;
+        }
+
+        _spriteBatch.Draw(
+            _pixel,
+            start,
+            null,
+            color,
+            MathF.Atan2(delta.Y, delta.X),
+            new Vector2(0f, 0.5f),
+            new Vector2(length, thickness),
+            SpriteEffects.None,
+            0f);
+    }
+
+    private static bool IsHotbarSlotUnlocked(Player player, int slot)
+    {
+        return slot switch
+        {
+            0 => true,
+            1 => player.SpyDetectorUses > 0,
+            2 => player.GoldenApples > 0,
+            3 => player.HasScissors,
+            4 => player.HasBow,
+            5 => player.Tnt > 0,
+            6 => player.Fireballs > 0,
+            _ => false
+        };
+    }
+
+    private static string? GetHotbarCountText(Player player, int slot)
+    {
+        return slot switch
+        {
+            0 => "L" + player.SwordLevel,
+            1 => player.SpyDetectorUses.ToString(),
+            2 => player.GoldenApples.ToString(),
+            3 => player.HasScissors ? "1" : string.Empty,
+            4 => player.Arrows.ToString(),
+            5 => player.Tnt.ToString(),
+            6 => player.Fireballs.ToString(),
+            _ => null
+        };
+    }
+
+    private static Rectangle GetHotbarSlotBounds(int index)
+    {
+        int width = 7 * HotbarSlotSize + 6 * HotbarSlotGap;
+        int startX = (ScreenWidth - width) / 2;
+        return new Rectangle(
+            startX + index * (HotbarSlotSize + HotbarSlotGap),
+            ScreenHeight - HotbarSlotSize - 16,
+            HotbarSlotSize,
+            HotbarSlotSize);
+    }
+
+    private static int GetHotbarHoveredIndex(MouseState mouse)
+    {
+        Point position = new(mouse.X, mouse.Y);
+        for (int i = 0; i < 7; i++)
+        {
+            if (GetHotbarSlotBounds(i).Contains(position))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool IsModalUi(UiMode ui)
+    {
+        return ui is UiMode.Shop or UiMode.Beacon or UiMode.Teleport or UiMode.Warehouse;
+    }
+
+    private void DrawActiveModalUi()
+    {
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 0, ScreenWidth, ScreenHeight), UiTheme.WithAlpha(UiTheme.VoidBlack, 0.56f));
+        switch (_world.Ui)
+        {
+            case UiMode.Shop:
+                DrawShop();
+                break;
+            case UiMode.Beacon:
+                DrawBeaconUi();
+                break;
+            case UiMode.Teleport:
+                DrawTeleportUi();
+                break;
+            case UiMode.Warehouse:
+                DrawWarehouseUi();
+                break;
+        }
+    }
+
+    private void DrawTutorialOverlay()
+    {
+        Rectangle panel = new(ScreenWidth - 296, 170, 282, 206);
+        Color accent = _tutorialStepFlashTimer > 0f
+            ? UiTheme.Green
+            : UiTheme.SoulCyan;
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, _hudOpacity, borderPixels: 16);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 12, panel.Y + 4, panel.Width - 24, 2),
+            UiTheme.WithAlpha(accent, _hudOpacity * 0.85f));
+
+        int stepNumber = Math.Min(12, (int)_tutorialStep + 1);
+        _font.Draw(_spriteBatch, "新手教程  " + stepNumber + "/12", new Vector2(panel.X + 18, panel.Y + 16), 1.2f, UiTheme.WithAlpha(accent, _hudOpacity), false, true);
+        DrawWrappedText(GetTutorialObjective(), new Vector2(panel.X + 18, panel.Y + 52), panel.Width - 36, 1.0f, UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity), 3);
+        DrawWrappedText(GetTutorialHint(), new Vector2(panel.X + 18, panel.Y + 124), panel.Width - 36, 0.88f, UiTheme.WithAlpha(UiTheme.TextMuted, _hudOpacity), 4);
+
+        if (_tutorialStepFlashTimer > 0f)
+        {
+            _font.Draw(_spriteBatch, "目标完成", new Vector2(panel.Right - 18, panel.Y + 18), 0.9f, UiTheme.WithAlpha(UiTheme.Green, _hudOpacity), true, true);
+        }
+    }
+
+    private (Texture2D? Icon, Color Tint) GetShopEntryIcon(int page, int index)
+    {
+        return page switch
+        {
+            0 => index switch
+            {
+                0 => (_uiSkin.IconBlock, Color.White),
+                1 => (_uiSkin.IconBeacon, Color.White),
+                2 => (_uiSkin.IconSpyDetector, Color.White),
+                3 => (_uiSkin.IconSpyMask, UiTheme.Mix(Color.White, TeamPalette.Color(TeamColor.Blue), 0.45f)),
+                4 => (_uiSkin.IconSpyMask, UiTheme.Mix(Color.White, TeamPalette.Color(TeamColor.Green), 0.45f)),
+                5 => (_uiSkin.IconSpyMask, UiTheme.Mix(Color.White, TeamPalette.Color(TeamColor.Yellow), 0.45f)),
+                6 => (_uiSkin.IconBedCrest, UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.35f)),
+                _ => (null, Color.White)
+            },
+            1 => index switch
+            {
+                0 => (_uiSkin.IconStoneSword, Color.White),
+                1 => (_uiSkin.IconIronSword, Color.White),
+                2 => (_uiSkin.IconDiamondSword, Color.White),
+                3 => (_uiSkin.IconIronArmor, Color.White),
+                4 => (_uiSkin.IconDiamondArmor, Color.White),
+                5 => (_uiSkin.IconGoldenApple, Color.White),
+                6 => (_uiSkin.IconSpeedPotion, Color.White),
+                7 => (_uiSkin.IconScissors, Color.White),
+                _ => (null, Color.White)
+            },
+            _ => index switch
+            {
+                0 => (_uiSkin.IconBow, Color.White),
+                1 => (_uiSkin.IconArrows, Color.White),
+                2 => (_uiSkin.IconTnt, Color.White),
+                3 => (_uiSkin.IconFireball, Color.White),
+                _ => (null, Color.White)
+            }
+        };
+    }
+
+    private void DrawShop()
+    {
+        Rectangle panel = new(320, 14, 640, 692);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 18, panel.Y + 6, panel.Width - 36, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.8f));
+        int page = _world.ShopPage;
+        string category = page switch
+        {
+            0 => "基础物资",
+            1 => "装备消耗",
+            _ => "战斗道具"
+        };
+        string title = "基地商店 - " + category + "  (页 " + (page + 1) + "/3)";
+        _font.Draw(_spriteBatch, title, new Vector2(panel.Center.X, panel.Y + 34), 1.48f, UiTheme.TarnishedGold, true, true);
+
+        string[] lines = page switch
+        {
+            0 => new[]
+            {
+                "[1] 方块 +32               6 铁",
+                "[2] 信标工具包 +1          6 铁",
+                "[3] 间谍识破器 +3          8 金",
+                "[4] 蓝队伪装              10 金",
+                "[5] 绿队伪装              10 金",
+                "[6] 黄队伪装              10 金",
+                "[7] 生命上限 +20 (最多3次)  6 钻"
+            },
+            1 => new[]
+            {
+                "[1] 石剑 Lv1             10 铁",
+                "[2] 铁剑 Lv2             15 金",
+                "[3] 钻石剑 Lv3          10 钻",
+                "[4] 铁护甲 Lv1          20 金",
+                "[5] 钻石护甲 Lv2        20 钻",
+                "[6] 金苹果 +1           5 金",
+                "[7] 速度药水 10秒       10 金",
+                "[8] 剪刀               10 铁"
+            },
+            _ => new[]
+            {
+                "[1] 弓                  15 铁",
+                "[2] 箭矢 +16             8 铁",
+                "[3] TNT +1              10 金",
+                "[4] 烈焰弹 +2            8 金"
+            }
+        };
+
+        MouseState mouse = Mouse.GetState();
+        Point mousePosition = new(mouse.X, mouse.Y);
+        int itemCount = GetShopItemCount(page);
+        for (int i = 0; i < itemCount; i++)
+        {
+            Rectangle itemBounds = GetShopItemBounds(i);
+            bool hovered = itemBounds.Contains(mousePosition);
+            _uiSkin.DrawMenuItem(_spriteBatch, _pixel, itemBounds, hovered, 0.96f);
+
+            (Texture2D? icon, Color iconTint) = GetShopEntryIcon(page, i);
+            Rectangle iconBounds = new(itemBounds.X + 12, itemBounds.Y + 6, 28, 28);
+            if (icon != null)
+            {
+                _uiSkin.DrawIconFit(
+                    _spriteBatch,
+                    icon,
+                    iconBounds,
+                    hovered ? iconTint : UiTheme.WithAlpha(iconTint, 0.88f));
+            }
+
+            _font.Draw(
+                _spriteBatch,
+                lines[i],
+                new Vector2(itemBounds.X + 48, itemBounds.Y + 9),
+                1.2f,
+                hovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite,
+                false,
+                true);
+        }
+
+        Rectangle previousButton = GetShopPreviousButtonBounds();
+        Rectangle nextButton = GetShopNextButtonBounds();
+        bool canGoPrevious = page > 0;
+        bool canGoNext = page < 2;
+        bool prevHovered = canGoPrevious && previousButton.Contains(mousePosition);
+        bool nextHovered = canGoNext && nextButton.Contains(mousePosition);
+        _uiSkin.DrawMenuItem(_spriteBatch, _pixel, previousButton, prevHovered, canGoPrevious ? 0.96f : 0.45f);
+        _uiSkin.DrawMenuItem(_spriteBatch, _pixel, nextButton, nextHovered, canGoNext ? 0.96f : 0.45f);
+        _font.Draw(_spriteBatch, "Q / ← 上一页", previousButton.Center.ToVector2(), 0.95f, canGoPrevious ? (prevHovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite) : UiTheme.TextMuted * 0.55f, true, true);
+        _font.Draw(_spriteBatch, "E / → 下一页", nextButton.Center.ToVector2(), 0.95f, canGoNext ? (nextHovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite) : UiTheme.TextMuted * 0.55f, true, true);
+        _font.Draw(_spriteBatch, "鼠标悬停后点击商品购买   ESC 关闭", new Vector2(panel.Center.X, panel.Bottom - 22), 0.9f, UiTheme.TextMuted, true, true);
+    }
+
+    private void DrawBeaconUi()
+    {
+        Beacon? beacon = _world.ActiveBeacon;
+        if (beacon == null)
+        {
+            return;
+        }
+
+        Rectangle panel = new(340, 120, 600, 440);
+        Color teamColor = TeamPalette.Color(beacon.Team);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 18, panel.Y + 6, panel.Width - 36, 2),
+            UiTheme.WithAlpha(teamColor, 0.85f));
+        _uiSkin.DrawIconFit(
+            _spriteBatch,
+            _uiSkin.IconBeacon,
+            new Rectangle(panel.Center.X - 138, panel.Y + 22, 30, 30),
+            UiTheme.Mix(Color.White, teamColor, 0.35f));
+        _font.Draw(_spriteBatch, "信标 · " + TeamPalette.Name(beacon.Team), new Vector2(panel.Center.X + 12, panel.Y + 38), 2f, teamColor, true, true);
+
+        List<string> lines = new();
+        if (beacon.Team != _world.Controlled.Team)
+        {
+            lines.Add("[1] 抢走信标");
+            lines.Add("[2] 干扰信标");
+            lines.Add("  需要信标工具包");
+        }
+        else if (!beacon.Active)
+        {
+            lines.Add("[1] 激活信标");
+            lines.Add("[2] 拾取信标（返还工具包）");
+        }
+        else
+        {
+            lines.Add("[1] 设置重生点");
+            lines.Add("[2] 回城");
+            lines.Add("[3] 舍弃信标（转为未激活）");
+        }
+
+        int optionCount = GetBeaconOptionCount();
+        MouseState mouse = Mouse.GetState();
+        Point mousePosition = new(mouse.X, mouse.Y);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            bool clickable = i < optionCount;
+            bool hovered = clickable && GetBeaconOptionBounds(i).Contains(mousePosition);
+            if (clickable)
+            {
+                Rectangle bounds = GetBeaconOptionBounds(i);
+                _uiSkin.DrawMenuItem(_spriteBatch, _pixel, bounds, hovered, 0.96f, hovered ? (Color?)UiTheme.Mix(Color.White, teamColor, 0.25f) : null);
+            }
+            Color lineColor = clickable
+                ? (hovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite)
+                : UiTheme.TextMuted;
+            _font.Draw(_spriteBatch, lines[i], new Vector2(panel.Center.X, panel.Y + 110 + i * 48), 1.4f, lineColor, true, true);
+        }
+
+        Rectangle closeButton = GetBeaconCloseButtonBounds();
+        bool closeHovered = closeButton.Contains(mousePosition);
+        _uiSkin.DrawMenuItem(_spriteBatch, _pixel, closeButton, closeHovered, 0.96f);
+        _font.Draw(_spriteBatch, "关闭 / ESC", closeButton.Center.ToVector2(), 1.0f, closeHovered ? UiTheme.TarnishedGold : UiTheme.TextMuted, true, true);
+    }
+
+    private void DrawTeleportUi()
+    {
+        Rectangle panel = new(220, 50, 840, 620);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 18, panel.Y + 6, panel.Width - 36, 2),
+            UiTheme.WithAlpha(UiTheme.SoulCyan, 0.8f));
+        _font.Draw(_spriteBatch, "基地传送器", new Vector2(panel.Center.X, panel.Y + 40), 2f, UiTheme.SoulCyan, true, true);
+
+        List<Beacon> beacons = _world.GetUsableTeleportBeacons(_world.Controlled);
+        MouseState mouse = Mouse.GetState();
+        Point mousePosition = new(mouse.X, mouse.Y);
+        int hoveredIndex = GetTeleportHoveredIndex(mousePosition, beacons);
+        _font.Draw(
+            _spriteBatch,
+            "选择信标进行传送",
+            new Vector2(panel.X + 40, panel.Y + 92),
+            1.15f,
+            UiTheme.TextMuted,
+            false,
+            true);
+
+        Rectangle mapBounds = GetTeleportMapBounds();
+        DrawTeleportMiniMap(mapBounds, beacons, hoveredIndex);
+        DrawTeleportSelectionInfo(hoveredIndex, beacons);
+
+        if (beacons.Count == 0)
+        {
+            _font.Draw(
+                _spriteBatch,
+                "没有可用信标",
+                new Vector2(panel.X + 255, panel.Y + 250),
+                1.45f,
+                UiTheme.BoneWhite,
+                true,
+                true);
+        }
+        else
+        {
+            for (int i = 0; i < beacons.Count && i < 9; i++)
+            {
+                Beacon beacon = beacons[i];
+                Rectangle itemBounds = GetTeleportItemBounds(i);
+                bool hovered = i == hoveredIndex;
+                Color teamColor = TeamPalette.Color(beacon.Team);
+                _uiSkin.DrawMenuItem(_spriteBatch, _pixel, itemBounds, hovered, 0.95f, hovered ? (Color?)UiTheme.Mix(Color.White, teamColor, 0.25f) : null);
+                _uiSkin.DrawIconFit(
+                    _spriteBatch,
+                    _uiSkin.IconBeacon,
+                    new Rectangle(itemBounds.X + 8, itemBounds.Y + 6, 22, 22),
+                    UiTheme.Mix(Color.White, teamColor, 0.35f));
+                string owner = beacon.Team == _world.Controlled.Team ? "己方" : "突袭";
+                int distance = (int)Vector2.Distance(_world.Controlled.Position, beacon.Position);
+                string line = "[" + (i + 1) + "] " + TeamPalette.Name(beacon.Team) + "  " + owner + "  " + distance;
+                _font.Draw(_spriteBatch, line, new Vector2(itemBounds.X + 36, itemBounds.Y + 7), 1.15f, hovered ? UiTheme.TarnishedGold : teamColor, false, true);
+            }
+        }
+
+        _font.Draw(
+            _spriteBatch,
+            "白点=你  信标点=可传送",
+            new Vector2(panel.X + 40, panel.Y + 526),
+            0.95f,
+            UiTheme.SoulCyan,
+            false,
+            true);
+        Rectangle closeButton = GetTeleportCloseButtonBounds();
+        bool closeHovered = closeButton.Contains(mousePosition);
+        _uiSkin.DrawMenuItem(_spriteBatch, _pixel, closeButton, closeHovered, 0.96f);
+        _font.Draw(_spriteBatch, "关闭 / ESC", closeButton.Center.ToVector2(), 1.0f, closeHovered ? UiTheme.TarnishedGold : UiTheme.TextMuted, true, true);
+    }
+
+    private void DrawTeleportMiniMap(
+        Rectangle bounds,
+        IReadOnlyList<Beacon> usableBeacons,
+        int hoveredIndex)
+    {
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, bounds, 0.96f, borderPixels: 14);
+        Rectangle content = new(bounds.X + 10, bounds.Y + 10, bounds.Width - 20, bounds.Height - 20);
+        _spriteBatch.Draw(_pixel, content, MapTheme.Sky(_world.SelectedMapStyle));
+
+        foreach (TeamColor team in TeamPalette.All)
+        {
+            Vector2 basePosition = _world.BaseSpawns[team];
+            Rectangle baseBounds = WorldToTeleportMap(
+                new Rectangle((int)basePosition.X - 70, (int)basePosition.Y - 48, 140, 96),
+                content);
+            _spriteBatch.Draw(
+                _pixel,
+                baseBounds,
+                TeamPalette.Color(team) * 0.38f);
+        }
+
+        Rectangle middle = WorldToTeleportMap(new Rectangle(1080, 720, 240, 160), content);
+        _spriteBatch.Draw(_pixel, middle, MapTheme.MidAccent(_world.SelectedMapStyle) * 0.65f);
+
+        Vector2 playerPoint = WorldToTeleportMap(_world.Controlled.Position, content);
+        for (int i = 0; i < _world.Beacons.Count; i++)
+        {
+            Beacon beacon = _world.Beacons[i];
+            int usableIndex = -1;
+            for (int usable = 0; usable < usableBeacons.Count; usable++)
+            {
+                if (usableBeacons[usable] == beacon)
+                {
+                    usableIndex = usable;
+                    break;
+                }
+            }
+
+            bool ownBeacon = beacon.Team == _world.Controlled.Team;
+            if (!ownBeacon && usableIndex < 0)
+            {
+                continue;
+            }
+
+            Vector2 point = WorldToTeleportMap(beacon.Position, content);
+            float alpha = beacon.Active ? (beacon.Disrupted ? 0.65f : 0.9f) : 0.28f;
+            Color color = TeamPalette.Color(beacon.Team) * alpha;
+            _spriteBatch.Draw(_glow, point, null, color * 0.5f, 0f, new Vector2(64f), 0.17f, SpriteEffects.None, 0f);
+            _spriteBatch.Draw(_pixel, new Rectangle((int)point.X - 4, (int)point.Y - 4, 8, 8), color);
+
+            if (beacon.Disrupted)
+            {
+                _spriteBatch.Draw(_pixel, new Rectangle((int)point.X - 6, (int)point.Y - 1, 13, 2), UiTheme.CrimsonBlood);
+                _spriteBatch.Draw(_pixel, new Rectangle((int)point.X - 1, (int)point.Y - 6, 2, 13), UiTheme.CrimsonBlood);
+            }
+
+            if (usableIndex >= 0)
+            {
+                Color ring = usableIndex == hoveredIndex ? UiTheme.BoneWhite : color;
+                int ringSize = usableIndex == hoveredIndex ? 18 : 12;
+                DrawMapRing(point, ringSize, ring);
+            }
+        }
+
+        _spriteBatch.Draw(_pixel, new Rectangle((int)playerPoint.X - 3, (int)playerPoint.Y - 3, 6, 6), UiTheme.BoneWhite);
+    }
+
+    private void DrawTeleportSelectionInfo(int hoveredIndex, IReadOnlyList<Beacon> beacons)
+    {
+        Rectangle bounds = GetTeleportInfoBounds();
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, bounds, 0.96f, borderPixels: 14);
+
+        if (hoveredIndex < 0 || hoveredIndex >= beacons.Count)
+        {
+            _font.Draw(_spriteBatch, "未选择信标", bounds.Center.ToVector2(), 1.1f, UiTheme.TextMuted, true, true);
+            return;
+        }
+
+        Beacon beacon = beacons[hoveredIndex];
+        string owner = beacon.Team == _world.Controlled.Team ? "己方信标" : "敌方突袭信标";
+        int distance = (int)Vector2.Distance(_world.Controlled.Position, beacon.Position);
+        Color color = TeamPalette.Color(beacon.Team);
+        _font.Draw(_spriteBatch, TeamPalette.Name(beacon.Team) + " · " + owner, new Vector2(bounds.X + 16, bounds.Y + 18), 1.05f, color, false, true);
+        _font.Draw(_spriteBatch, "距离 " + distance, new Vector2(bounds.X + 16, bounds.Y + 54), 1.0f, UiTheme.BoneWhite, false, true);
+    }
+
+    private void DrawMapRing(Vector2 center, int size, Color color)
+    {
+        int half = size / 2;
+        int thickness = 2;
+        _spriteBatch.Draw(_pixel, new Rectangle((int)center.X - half, (int)center.Y - half, size, thickness), color);
+        _spriteBatch.Draw(_pixel, new Rectangle((int)center.X - half, (int)center.Y + half - thickness, size, thickness), color);
+        _spriteBatch.Draw(_pixel, new Rectangle((int)center.X - half, (int)center.Y - half, thickness, size), color);
+        _spriteBatch.Draw(_pixel, new Rectangle((int)center.X + half - thickness, (int)center.Y - half, thickness, size), color);
+    }
+
+    private static Vector2 WorldToTeleportMap(Vector2 position, Rectangle bounds)
+    {
+        return new Vector2(
+            bounds.X + MathHelper.Clamp(position.X / GameWorld.WorldWidth, 0f, 1f) * bounds.Width,
+            bounds.Y + MathHelper.Clamp(position.Y / GameWorld.WorldHeight, 0f, 1f) * bounds.Height);
+    }
+
+    private static Rectangle WorldToTeleportMap(Rectangle source, Rectangle bounds)
+    {
+        int x = bounds.X + (int)(source.X / (float)GameWorld.WorldWidth * bounds.Width);
+        int y = bounds.Y + (int)(source.Y / (float)GameWorld.WorldHeight * bounds.Height);
+        int width = Math.Max(2, (int)(source.Width / (float)GameWorld.WorldWidth * bounds.Width));
+        int height = Math.Max(2, (int)(source.Height / (float)GameWorld.WorldHeight * bounds.Height));
+        return new Rectangle(x, y, width, height);
+    }
+
+    private int GetTeleportHoveredIndex(Point mousePosition, IReadOnlyList<Beacon> beacons)
+    {
+        for (int i = 0; i < beacons.Count && i < 9; i++)
+        {
+            if (GetTeleportItemBounds(i).Contains(mousePosition))
+            {
+                return i;
+            }
+        }
+
+        return FindTeleportBeaconAt(mousePosition, beacons);
+    }
+
+    private int FindTeleportBeaconAt(Point mousePosition, IReadOnlyList<Beacon> beacons)
+    {
+        Rectangle map = GetTeleportMapBounds();
+        if (!map.Contains(mousePosition))
+        {
+            return -1;
+        }
+
+        Rectangle content = new(map.X + 10, map.Y + 10, map.Width - 20, map.Height - 20);
+        int result = -1;
+        float bestDistance = 12f * 12f;
+        for (int i = 0; i < beacons.Count; i++)
+        {
+            Vector2 point = WorldToTeleportMap(beacons[i].Position, content);
+            float distance = Vector2.DistanceSquared(point, mousePosition.ToVector2());
+            if (distance <= bestDistance)
+            {
+                bestDistance = distance;
+                result = i;
+            }
+        }
+
+        return result;
+    }
+
+    private void DrawWarehouseUi()
+    {
+        Player player = _world.Controlled;
+        Rectangle panel = new(360, 110, 560, 420);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 18, panel.Y + 6, panel.Width - 36, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.85f));
+        _font.Draw(_spriteBatch, "队伍仓库", new Vector2(panel.Center.X, panel.Y + 40), 2.2f, UiTheme.TarnishedGold, true, true);
+
+        int stockY = panel.Y + 108;
+        _uiSkin.DrawIconFit(_spriteBatch, _uiSkin.GetResourceIcon(ResourceKind.Iron), new Rectangle(panel.X + 108, stockY, 22, 22), Color.White);
+        _font.Draw(_spriteBatch, "铁 " + _world.TeamIronStorage[player.Team], new Vector2(panel.X + 136, stockY + 2), 1.25f, UiTheme.BoneWhite, false, true);
+
+        _uiSkin.DrawIconFit(_spriteBatch, _uiSkin.GetResourceIcon(ResourceKind.Gold), new Rectangle(panel.X + 244, stockY, 22, 22), Color.White);
+        _font.Draw(_spriteBatch, "金 " + _world.TeamGoldStorage[player.Team], new Vector2(panel.X + 272, stockY + 2), 1.25f, UiTheme.TarnishedGold, false, true);
+
+        _uiSkin.DrawIconFit(_spriteBatch, _uiSkin.GetResourceIcon(ResourceKind.Diamond), new Rectangle(panel.X + 380, stockY, 22, 22), Color.White);
+        _font.Draw(_spriteBatch, "钻 " + _world.TeamDiamondStorage[player.Team], new Vector2(panel.X + 408, stockY + 2), 1.25f, UiTheme.SoulCyan, false, true);
+
+        MouseState mouse = Mouse.GetState();
+        Point mousePosition = new(mouse.X, mouse.Y);
+        bool option0Hovered = GetWarehouseOptionBounds(0).Contains(mousePosition);
+        bool option1Hovered = GetWarehouseOptionBounds(1).Contains(mousePosition);
+        for (int i = 0; i < 2; i++)
+        {
+            Rectangle bounds = GetWarehouseOptionBounds(i);
+            bool hovered = i == 0 ? option0Hovered : option1Hovered;
+            _uiSkin.DrawMenuItem(_spriteBatch, _pixel, bounds, hovered, 0.96f);
+        }
+
+        _font.Draw(_spriteBatch, "[1] 存入多余资源", new Vector2(panel.Center.X, panel.Y + 200), 1.5f, option0Hovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite, true, true);
+        _font.Draw(_spriteBatch, "将身上所有铁 / 金 / 钻存入队伍仓库", new Vector2(panel.Center.X, panel.Y + 240), 1.1f, UiTheme.TextMuted, true, true);
+        _font.Draw(_spriteBatch, "[2] 取出资源", new Vector2(panel.Center.X, panel.Y + 290), 1.5f, option1Hovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite, true, true);
+        _font.Draw(_spriteBatch, "每次最多取出 16 铁 / 8 金 / 2 钻", new Vector2(panel.Center.X, panel.Y + 330), 1.1f, UiTheme.TextMuted, true, true);
+        Rectangle closeButton = GetWarehouseCloseButtonBounds();
+        bool closeHovered = closeButton.Contains(mousePosition);
+        _uiSkin.DrawMenuItem(_spriteBatch, _pixel, closeButton, closeHovered, 0.96f);
+        _font.Draw(_spriteBatch, "关闭 / ESC", closeButton.Center.ToVector2(), 1.0f, closeHovered ? UiTheme.TarnishedGold : UiTheme.TextMuted, true, true);
+    }
+
+    private static Rectangle GetShopItemBounds(int index)
+    {
+        return new Rectangle(348, 82 + index * 46, 584, 40);
+    }
+
+    private static Rectangle GetShopPreviousButtonBounds()
+    {
+        return new Rectangle(350, 642, 166, 38);
+    }
+
+    private static Rectangle GetShopNextButtonBounds()
+    {
+        return new Rectangle(764, 642, 166, 38);
+    }
+
+    private static Rectangle GetBeaconOptionBounds(int index)
+    {
+        return new Rectangle(380, 210 + index * 48, 520, 40);
+    }
+
+    private static Rectangle GetBeaconCloseButtonBounds()
+    {
+        return new Rectangle(510, 492, 260, 40);
+    }
+
+    private static Rectangle GetTeleportItemBounds(int index)
+    {
+        return new Rectangle(260, 170 + index * 40, 430, 34);
+    }
+
+    private static Rectangle GetTeleportCloseButtonBounds()
+    {
+        return new Rectangle(500, 610, 280, 36);
+    }
+
+    private static Rectangle GetTeleportMapBounds()
+    {
+        return new Rectangle(714, 170, 314, 210);
+    }
+
+    private static Rectangle GetTeleportInfoBounds()
+    {
+        return new Rectangle(714, 402, 314, 108);
+    }
+
+    private static Rectangle GetWarehouseOptionBounds(int index)
+    {
+        return new Rectangle(400, 286 + index * 90, 480, 52);
+    }
+
+    private static Rectangle GetWarehouseCloseButtonBounds()
+    {
+        return new Rectangle(500, 472, 280, 36);
+    }
+
+    private void DrawSpectatorOverlay()
+    {
+        if (_spectatorPromptHidden)
+        {
+            string text = _lanClient
+                ? "观战模式 - 回车返回主菜单   V 自由视角"
+                : "观战模式 - 回车重开   V 自由视角";
+            Rectangle banner = new(ScreenWidth / 2 - 260, 10, 520, 38);
+            _uiSkin.DrawEventBanner(_spriteBatch, _pixel, banner, _hudOpacity * 0.92f);
+            _font.Draw(_spriteBatch, text, new Vector2(ScreenWidth / 2f, 29f), 1.2f, UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity), true, true);
+            return;
+        }
+
+        Rectangle panel = new(300, 140, 680, 360);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.96f, UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.14f));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 18, panel.Y + 6, panel.Width - 36, 2),
+            UiTheme.WithAlpha(UiTheme.CrimsonBlood, 0.85f));
+        _font.Draw(_spriteBatch, "你的队伍已被淘汰", new Vector2(ScreenWidth / 2f, 210f), 2.6f, UiTheme.CrimsonBlood, true, true);
+        _font.Draw(_spriteBatch, _world.ResultMessage, new Vector2(ScreenWidth / 2f, 280f), 1.2f, UiTheme.SoulCyan, true, true);
+        _font.Draw(
+            _spriteBatch,
+            _lanClient ? "按回车 返回主菜单" : "按回车 重开游戏",
+            new Vector2(ScreenWidth / 2f, 360f),
+            1.6f,
+            UiTheme.TarnishedGold,
+            true,
+            true);
+        _font.Draw(_spriteBatch, "按 S 隐藏提示   按 V 切换自由视角", new Vector2(ScreenWidth / 2f, 420f), 1.4f, UiTheme.TextMuted, true, true);
+        _font.Draw(_spriteBatch, "按 ESC 返回主菜单", new Vector2(ScreenWidth / 2f, 470f), 1.2f, UiTheme.TextMuted, true, true);
+    }
+
+    private void DrawAnnouncement()
+    {
+        if (_world.AnnouncementTimer <= 0f)
+        {
+            return;
+        }
+
+        float alpha = MathHelper.Clamp(_world.AnnouncementTimer / 1f, 0f, 1f) * _hudOpacity;
+        Rectangle banner = new(416, 58, 448, 46);
+        _uiSkin.DrawEventBanner(_spriteBatch, _pixel, banner, alpha);
+        _font.Draw(
+            _spriteBatch,
+            _world.Announcement,
+            new Vector2(ScreenWidth / 2f, banner.Center.Y),
+            1.12f,
+            UiTheme.WithAlpha(UiTheme.BoneWhite, alpha),
+            true,
+            true);
+    }
+
+    private void DrawScoreboard()
+    {
+        if (!_scoreboardVisible)
+        {
+            return;
+        }
+
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 0, ScreenWidth, ScreenHeight), UiTheme.WithAlpha(UiTheme.VoidBlack, 0.78f));
+        Rectangle panel = new(140, 42, 1000, 626);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 18, panel.Y + 6, panel.Width - 36, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.85f));
+        _font.Draw(_spriteBatch, "记分板", new Vector2(panel.Center.X, panel.Y + 34), 2.2f, UiTheme.TarnishedGold, true, true);
+        DrawTextRightAligned(
+            "按住 TAB 查看  松开关闭",
+            panel.Right - 26,
+            panel.Y + 30,
+            0.9f,
+            UiTheme.TextMuted,
+            true);
+
+        int[] columnX = { 170, 645 };
+        int[] rowY = { 138, 358 };
+        for (int teamIndex = 0; teamIndex < TeamPalette.All.Length; teamIndex++)
+        {
+            TeamColor team = TeamPalette.All[teamIndex];
+            int column = teamIndex % 2;
+            int row = teamIndex / 2;
+            Rectangle teamPanel = new(columnX[column], rowY[row], 455, 196);
+            Color teamColor = TeamPalette.Color(team);
+            bool eliminated = _world.IsTeamEliminated(team);
+            _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, teamPanel, eliminated ? 0.74f : 0.94f, borderPixels: 14);
+            _spriteBatch.Draw(_pixel, new Rectangle(teamPanel.X + 8, teamPanel.Y + 4, teamPanel.Width - 16, 3), eliminated ? UiTheme.TextMuted * 0.5f : teamColor);
+
+            int aliveCount = _world.Players.Count(p => p.Team == team && p.Alive);
+            float bedHealth = _world.BedHealth.TryGetValue(team, out float hp) ? hp : 0f;
+            bool bedAlive = _world.IsBedAlive(team);
+            string bedText = bedAlive ? "床 " + (int)Math.Ceiling(bedHealth) : "床 已毁";
+            _uiSkin.DrawIconFit(
+                _spriteBatch,
+                _uiSkin.IconBedCrest,
+                new Rectangle(teamPanel.X + 16, teamPanel.Y + 14, 18, 18),
+                bedAlive ? UiTheme.Mix(teamColor, UiTheme.BoneWhite, 0.25f) : UiTheme.CrimsonBlood * 0.45f);
+            _font.Draw(_spriteBatch, TeamPalette.Name(team), new Vector2(teamPanel.X + 40, teamPanel.Y + 14), 1.35f, eliminated ? UiTheme.TextMuted : teamColor, false, true);
+            DrawTextRightAligned(
+                aliveCount + "/4  " + bedText,
+                teamPanel.Right - 16,
+                teamPanel.Y + 14,
+                1.0f,
+                eliminated ? UiTheme.TextMuted : (bedAlive ? UiTheme.BoneWhite : UiTheme.CrimsonBlood),
+                true);
+            _font.Draw(_spriteBatch, "玩家", new Vector2(teamPanel.X + 16, teamPanel.Y + 42), 0.85f, UiTheme.TextMuted, false, false);
+            _font.Draw(_spriteBatch, "状态", new Vector2(teamPanel.X + 150, teamPanel.Y + 42), 0.85f, UiTheme.TextMuted, false, false);
+            _font.Draw(_spriteBatch, "生命", new Vector2(teamPanel.X + 246, teamPanel.Y + 42), 0.85f, UiTheme.TextMuted, false, false);
+            _font.Draw(_spriteBatch, "击杀", new Vector2(teamPanel.X + 312, teamPanel.Y + 42), 0.85f, UiTheme.TextMuted, false, false);
+            _font.Draw(_spriteBatch, "死亡", new Vector2(teamPanel.X + 372, teamPanel.Y + 42), 0.85f, UiTheme.TextMuted, false, false);
+
+            List<Player> teamPlayers = _world.Players
+                .Where(p => p.Team == team)
+                .OrderBy(p => p.IsControlled ? 0 : 1)
+                .ThenBy(p => p.Name)
+                .ToList();
+
+            for (int i = 0; i < teamPlayers.Count && i < 4; i++)
+            {
+                Player member = teamPlayers[i];
+                int y = teamPanel.Y + 66 + i * 27;
+                if (member.IsControlled)
+                {
+                    _spriteBatch.Draw(_pixel, new Rectangle(teamPanel.X + 8, y - 4, teamPanel.Width - 16, 25), UiTheme.WithAlpha(UiTheme.Mix(teamColor, UiTheme.TarnishedGold, 0.3f), 0.22f));
+                }
+
+                string status;
+                if (eliminated)
+                {
+                    status = "已淘汰";
+                }
+                else if (member.Alive)
+                {
+                    status = "存活";
+                }
+                else if (bedAlive)
+                {
+                    status = "重生 " + Math.Max(0f, member.RespawnTimer).ToString("0.0");
+                }
+                else
+                {
+                    status = "无法重生";
+                }
+
+                Color nameColor = eliminated ? UiTheme.TextMuted : member.DisplayColor;
+                string displayName = member.Name.Length > 8 ? member.Name[..8] + "…" : member.Name;
+                _font.Draw(_spriteBatch, displayName, new Vector2(teamPanel.X + 16, y), 0.95f, nameColor, false, false);
+                _font.Draw(_spriteBatch, status, new Vector2(teamPanel.X + 150, y), 0.9f, member.Alive ? UiTheme.Green : UiTheme.TextMuted, false, false);
+                _font.Draw(_spriteBatch, ((int)Math.Max(0f, member.Health)).ToString(), new Vector2(teamPanel.X + 252, y), 1.0f, UiTheme.BoneWhite, false, false);
+                _font.Draw(_spriteBatch, member.KillCount.ToString(), new Vector2(teamPanel.X + 322, y), 1.0f, UiTheme.TarnishedGold, false, false);
+                _font.Draw(_spriteBatch, member.DeathCount.ToString(), new Vector2(teamPanel.X + 382, y), 1.0f, UiTheme.TextMuted, false, false);
+            }
+        }
+    }
+
+    private void DrawKillFeed()
+    {
+        if (_world.KillFeed.Count == 0)
+        {
+            return;
+        }
+
+        int height = _world.KillFeed.Count * 26 + 12;
+        bool hasMapEvent = _world.ActiveMapEvent != MapEventKind.None &&
+                           _world.MapEventPhase != MapEventPhase.None;
+        bool eventBannerVisible = (hasMapEvent || TryGetIncomingMeteorFuse(out _)) &&
+                                  _world.Controlled.Alive &&
+                                  !_world.Controlled.IsFalling;
+        int panelY = eventBannerVisible ? 224 : 164;
+        Rectangle panel = new(14, panelY, 460, height);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, _hudOpacity * 0.9f, borderPixels: 14);
+        int y = panelY + 9;
+        foreach (KillFeedEntry entry in _world.KillFeed)
+        {
+            float alpha = MathHelper.Clamp(1f - entry.Age / entry.Duration, 0f, 1f) * _hudOpacity;
+            float x = 24;
+            _font.Draw(_spriteBatch, entry.KillerName, new Vector2(x, y), 0.95f, entry.KillerColor * alpha, false, true);
+            x += _font.Measure(entry.KillerName, 0.95f).X;
+            _font.Draw(_spriteBatch, " 击杀 ", new Vector2(x, y), 0.95f, UiTheme.WithAlpha(UiTheme.TextMuted, alpha), false, true);
+            x += _font.Measure(" 击杀 ", 0.95f).X;
+            _font.Draw(_spriteBatch, entry.TargetName, new Vector2(x, y), 0.95f, entry.TargetColor * alpha, false, true);
+            y += 26;
+        }
+    }
+
+    private void DrawGameOver()
+    {
+        Rectangle panel = new(250, 150, 780, 420);
+        _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 20, panel.Y + 6, panel.Width - 40, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.85f));
+        _font.Draw(_spriteBatch, "游戏结束", new Vector2(ScreenWidth / 2f, 220f), 3.4f, UiTheme.TarnishedGold, true, true);
+        _font.Draw(_spriteBatch, _world.ResultMessage, new Vector2(ScreenWidth / 2f, 330f), 1.5f, UiTheme.SoulCyan, true, true);
+        _font.Draw(_spriteBatch, "按回车重新开始", new Vector2(ScreenWidth / 2f, 440f), 1.6f, UiTheme.BoneWhite, true, true);
+        _font.Draw(_spriteBatch, "按 ESC 返回主菜单", new Vector2(ScreenWidth / 2f, 500f), 1.3f, UiTheme.TextMuted, true, true);
+    }
+}
