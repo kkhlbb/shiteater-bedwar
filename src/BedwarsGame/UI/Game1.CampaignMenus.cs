@@ -12,6 +12,127 @@ namespace BedwarsGame;
 
 public partial class Game1 : Game
 {
+    private IReadOnlyList<CampaignDialogueLine>? _campaignDialogueLines;
+    private int _campaignDialogueIndex;
+
+    private void StartCampaignDialogue(IReadOnlyList<CampaignDialogueLine>? lines)
+    {
+        if (lines == null || lines.Count == 0)
+        {
+            _campaignDialogueLines = null;
+            _campaignDialogueIndex = 0;
+            return;
+        }
+
+        _campaignDialogueLines = lines;
+        _campaignDialogueIndex = 0;
+    }
+
+    private void CloseCampaignDialogue()
+    {
+        _campaignDialogueLines = null;
+        _campaignDialogueIndex = 0;
+    }
+
+    private bool UpdateCampaignDialogue(KeyboardState keyboard, MouseState mouse)
+    {
+        if (_campaignDialogueLines == null || _campaignDialogueLines.Count == 0)
+        {
+            _campaignDialogueLines = null;
+            _campaignDialogueIndex = 0;
+            return false;
+        }
+
+        if (WasPressed(keyboard, Keys.Escape))
+        {
+            CloseCampaignDialogue();
+            MenuAudio.PlayBack();
+            return true;
+        }
+
+        if (WasPressed(keyboard, Keys.Space) ||
+            WasPressed(keyboard, Keys.Enter) ||
+            WasLeftMousePressed(mouse))
+        {
+            _campaignDialogueIndex++;
+            if (_campaignDialogueIndex >= _campaignDialogueLines.Count)
+            {
+                CloseCampaignDialogue();
+                MenuAudio.PlayConfirm();
+            }
+            else
+            {
+                MenuAudio.PlayMove();
+            }
+            return true;
+        }
+
+        return true;
+    }
+
+    private void DrawCampaignDialogueOverlay()
+    {
+        if (_campaignDialogueLines == null || _campaignDialogueLines.Count == 0)
+        {
+            return;
+        }
+
+        int index = Math.Clamp(_campaignDialogueIndex, 0, _campaignDialogueLines.Count - 1);
+        CampaignDialogueLine currentLine = _campaignDialogueLines[index];
+        string hint = $"[{index + 1}/{_campaignDialogueLines.Count}] [Space / 左键] 继续 · [Esc] 跳过";
+        _uiSkin.DrawDialogueBox(
+            _spriteBatch,
+            _pixel,
+            _font,
+            ScreenWidth,
+            ScreenHeight,
+            currentLine,
+            hint,
+            0.96f);
+    }
+
+    private IReadOnlyList<CampaignDialogueLine>? GetCampaignEndingOutroLines()
+    {
+        CampaignDefinition? campaign = _selectedCampaign ??
+            CampaignRegistry.GetCampaigns()
+                .FirstOrDefault(item => item.Faction == _activeCampaignFaction);
+        if (campaign == null || campaign.Chapters.Count == 0)
+        {
+            return null;
+        }
+
+        CampaignChapter finalChapter = campaign.Chapters[campaign.Chapters.Count - 1];
+        if (!_campaignProgress.IsMissionCompleted(finalChapter.Id) ||
+            finalChapter.OutroLines == null ||
+            finalChapter.OutroLines.Count == 0)
+        {
+            return null;
+        }
+
+        return finalChapter.OutroLines;
+    }
+
+    private bool UpdateCampaignMainMenu(KeyboardState keyboard, MouseState mouse)
+    {
+        if (UpdateCampaignDialogue(keyboard, mouse))
+        {
+            return true;
+        }
+
+        if (WasPressed(keyboard, Keys.V))
+        {
+            IReadOnlyList<CampaignDialogueLine>? endingOutro = GetCampaignEndingOutroLines();
+            if (endingOutro != null)
+            {
+                StartCampaignDialogue(endingOutro);
+                MenuAudio.PlayConfirm();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private List<MenuItem> BuildCampaignBriefingMenuItems()
     {
         return new List<MenuItem>
@@ -931,6 +1052,11 @@ public partial class Game1 : Game
 
     private void UpdateCampaignTasks(KeyboardState keyboard, MouseState mouse)
     {
+        if (UpdateCampaignDialogue(keyboard, mouse))
+        {
+            return;
+        }
+
         if (_selectedCampaign == null)
         {
             OpenMenuPage(MenuPage.CampaignMenu);
@@ -966,6 +1092,25 @@ public partial class Game1 : Game
         if (_campaignTaskSelection != previous)
         {
             MenuAudio.PlayMove();
+        }
+
+        CampaignChapter selectedTask = _selectedCampaign.Chapters[_campaignTaskSelection];
+        if (WasPressed(keyboard, Keys.V) &&
+            selectedTask.BriefingLines != null &&
+            selectedTask.BriefingLines.Count > 0)
+        {
+            StartCampaignDialogue(selectedTask.BriefingLines);
+            MenuAudio.PlayConfirm();
+            return;
+        }
+        if (WasPressed(keyboard, Keys.O) &&
+            _campaignProgress.IsMissionCompleted(selectedTask.Id) &&
+            selectedTask.OutroLines != null &&
+            selectedTask.OutroLines.Count > 0)
+        {
+            StartCampaignDialogue(selectedTask.OutroLines);
+            MenuAudio.PlayConfirm();
+            return;
         }
 
         bool clicked = mouse.LeftButton == ButtonState.Pressed &&
@@ -1260,7 +1405,7 @@ public partial class Game1 : Game
     {
         int column = index % 2;
         int row = index / 2;
-        return new Rectangle(410 + column * 392, 154 + row * 66, 374, 56);
+        return new Rectangle(410 + column * 392, 208 + row * 66, 374, 56);
     }
 
     private List<MenuItem> BuildCampaignTasksFallbackItems()
@@ -1788,12 +1933,15 @@ public partial class Game1 : Game
             UiTheme.TarnishedGold,
             false,
             true);
+        bool hasEndingOutro = GetCampaignEndingOutroLines() != null;
         _font.Draw(
             _spriteBatch,
-            "W/S 选择   回车确认   ESC 返回",
+            hasEndingOutro
+                ? "W/S 选择   回车确认   [V] 重温结局演出   ESC 返回"
+                : "W/S 选择   回车确认   ESC 返回",
             new Vector2(ScreenWidth - 24, ScreenHeight - 25),
             0.7f,
-            UiTheme.TextMuted,
+            hasEndingOutro ? UiTheme.TarnishedGold : UiTheme.TextMuted,
             true,
             true);
 
@@ -1808,6 +1956,8 @@ public partial class Game1 : Game
                 true,
                 true);
         }
+
+        DrawCampaignDialogueOverlay();
     }
 
     private void DrawCampaignMenuVignette()
@@ -2023,6 +2173,28 @@ public partial class Game1 : Game
             true,
             true);
 
+        bool hasBriefing = selectedTask.BriefingLines != null &&
+                           selectedTask.BriefingLines.Count > 0;
+        bool hasOutro = selectedCompleted &&
+                        selectedTask.OutroLines != null &&
+                        selectedTask.OutroLines.Count > 0;
+        if (hasBriefing || hasOutro)
+        {
+            string dialoguePrompt = hasBriefing && hasOutro
+                ? "[V] 播放战前简报   ·   [O] 回顾结局演出"
+                : hasBriefing
+                    ? "[V] 播放战前简报"
+                    : "[O] 回顾结局演出";
+            _font.Draw(
+                _spriteBatch,
+                dialoguePrompt,
+                new Vector2(detailPanel.X + 30, detailPanel.Y + 432),
+                0.82f,
+                UiTheme.SoulCyan,
+                false,
+                true);
+        }
+
         DrawCampaignWarehouseButton(
             new Rectangle(505, 658, 220, 38),
             "设为当前任务",
@@ -2033,12 +2205,14 @@ public partial class Game1 : Game
             UiTheme.TarnishedGold);
         _font.Draw(
             _spriteBatch,
-            "W/S 选择任务   回车部署   ESC 返回",
+            "W/S 选择任务   回车部署   [V] 简报   ESC 返回",
             new Vector2(450, 706),
             0.72f,
             UiTheme.TextMuted,
             true,
             true);
+
+        DrawCampaignDialogueOverlay();
     }
 
     private void DrawCampaignMapSelect()
@@ -2584,21 +2758,31 @@ public partial class Game1 : Game
                 _pixel,
                 new Rectangle(tab.X + 3, tab.Y + 5, selected ? 6 : 3, tab.Height - 10),
                 unlocked ? (selected ? UiTheme.TarnishedGold : color) : UiTheme.WithAlpha(UiTheme.TextMuted, 0.45f));
-            Rectangle merchantIconSlot = new(tab.X + 18, tab.Y + 18, 40, 40);
+            Rectangle merchantPortraitSlot = new(tab.X + 16, tab.Y + (tab.Height - 48) / 2, 48, 48);
             UiSlotStyle merchantSlotStyle = selected
                 ? UiSlotStyle.Selected
                 : unlocked
                     ? UiSlotStyle.Soul
                     : UiSlotStyle.Normal;
+            Texture2D? merchantPortrait = _uiSkin.GetMerchantPortrait(merchant) ??
+                                          GetCampaignMerchantIcon(merchant);
             _uiSkin.DrawSlot(
                 _spriteBatch,
                 _pixel,
-                merchantIconSlot,
+                merchantPortraitSlot,
                 merchantSlotStyle,
-                GetCampaignMerchantIcon(merchant),
+                merchantPortrait,
                 unlocked ? 1f : 0.65f,
-                5,
+                3,
                 unlocked ? Color.White : UiTheme.TextMuted);
+            if (selected)
+            {
+                Color goldFrame = UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.9f);
+                _spriteBatch.Draw(_pixel, new Rectangle(merchantPortraitSlot.X, merchantPortraitSlot.Y, merchantPortraitSlot.Width, 1), goldFrame);
+                _spriteBatch.Draw(_pixel, new Rectangle(merchantPortraitSlot.X, merchantPortraitSlot.Bottom - 1, merchantPortraitSlot.Width, 1), goldFrame);
+                _spriteBatch.Draw(_pixel, new Rectangle(merchantPortraitSlot.X, merchantPortraitSlot.Y, 1, merchantPortraitSlot.Height), goldFrame);
+                _spriteBatch.Draw(_pixel, new Rectangle(merchantPortraitSlot.Right - 1, merchantPortraitSlot.Y, 1, merchantPortraitSlot.Height), goldFrame);
+            }
             _font.Draw(
                 _spriteBatch,
                 CampaignMerchantCatalog.Name(merchant),
@@ -2617,13 +2801,12 @@ public partial class Game1 : Game
                 unlocked ? UiTheme.TextMuted : UiTheme.CrimsonBlood,
                 false,
                 true);
-            _font.Draw(
-                _spriteBatch,
+            DrawTextRightAligned(
                 (i + 1).ToString(),
-                new Vector2(tab.X + 12, tab.Y + 8),
-                0.62f,
+                tab.Right - 12,
+                tab.Y + 10,
+                0.66f,
                 UiTheme.TarnishedGold,
-                false,
                 true);
         }
 
@@ -2636,10 +2819,29 @@ public partial class Game1 : Game
             out string selectedRequirement);
         Color selectedColor = CampaignMerchantCatalog.Color(selectedMerchant);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.96f);
+        Rectangle selectedPortraitSlot = new(panel.X + 24, panel.Y + 14, 64, 64);
+        Texture2D? selectedPortrait = _uiSkin.GetMerchantPortrait(selectedMerchant) ??
+                                      GetCampaignMerchantIcon(selectedMerchant);
+        _uiSkin.DrawSlot(
+            _spriteBatch,
+            _pixel,
+            selectedPortraitSlot,
+            selectedUnlocked ? UiSlotStyle.Selected : UiSlotStyle.Normal,
+            selectedPortrait,
+            selectedUnlocked ? 1f : 0.65f,
+            4,
+            selectedUnlocked ? Color.White : UiTheme.TextMuted);
+        Color headerFrameColor = selectedUnlocked
+            ? UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.92f)
+            : UiTheme.WithAlpha(UiTheme.Border, 0.7f);
+        _spriteBatch.Draw(_pixel, new Rectangle(selectedPortraitSlot.X, selectedPortraitSlot.Y, selectedPortraitSlot.Width, 1), headerFrameColor);
+        _spriteBatch.Draw(_pixel, new Rectangle(selectedPortraitSlot.X, selectedPortraitSlot.Bottom - 1, selectedPortraitSlot.Width, 1), headerFrameColor);
+        _spriteBatch.Draw(_pixel, new Rectangle(selectedPortraitSlot.X, selectedPortraitSlot.Y, 1, selectedPortraitSlot.Height), headerFrameColor);
+        _spriteBatch.Draw(_pixel, new Rectangle(selectedPortraitSlot.Right - 1, selectedPortraitSlot.Y, 1, selectedPortraitSlot.Height), headerFrameColor);
         _font.Draw(
             _spriteBatch,
             CampaignMerchantCatalog.Name(selectedMerchant),
-            new Vector2(panel.X + 24, panel.Y + 20),
+            new Vector2(panel.X + 102, panel.Y + 18),
             1.55f,
             selectedUnlocked ? UiTheme.BoneWhite : UiTheme.TextMuted,
             false,
@@ -2649,11 +2851,15 @@ public partial class Game1 : Game
             selectedUnlocked
                 ? CampaignMerchantCatalog.Description(selectedMerchant)
                 : selectedRequirement,
-            new Vector2(panel.X + 26, panel.Y + 58),
+            new Vector2(panel.X + 104, panel.Y + 56),
             0.8f,
             selectedUnlocked ? UiTheme.TarnishedGold : UiTheme.CrimsonBlood,
             false,
             true);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X + 24, panel.Y + 86, panel.Width - 48, 1),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.45f));
 
         if (selectedUnlocked)
         {

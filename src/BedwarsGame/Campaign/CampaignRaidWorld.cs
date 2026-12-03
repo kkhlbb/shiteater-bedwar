@@ -10,9 +10,11 @@ public sealed class CampaignRaidWorld
     public const int WorldWidth = 2400;
     public const int WorldHeight = 1600;
     public const float ActorRadius = 15f;
+    private const float RadioLineDuration = 6.5f;
 
     private readonly Random _random;
     private readonly List<Vector2> _patrolPoints = new();
+    private readonly Queue<CampaignDialogueLine> _radioQueue = new();
     private readonly CampaignWeaponKind[] _weaponSlots =
     {
         CampaignWeaponKind.None,
@@ -22,6 +24,9 @@ public sealed class CampaignRaidWorld
     private int _nextActorId;
     private int _nextLootId;
     private float _messageTimer;
+    private float _serverLogFlashTimer;
+    private bool _radioLootTriggered;
+    private bool _radioObjectiveOrEventTriggered;
 
     public CampaignRaidWorld(int? seed = null)
     {
@@ -81,6 +86,16 @@ public sealed class CampaignRaidWorld
     public float TrackedTimer { get; private set; }
     public float SlowTimer { get; private set; }
     public float ScanRevealTimer { get; private set; }
+    public bool HasHeavyTrainPart { get; private set; }
+    public bool HasIpDatabase { get; private set; }
+    public float IpStrikeTimer { get; private set; }
+    public float ExtraExtractionSeconds => HasIpDatabase ? 3f : 0f;
+    public float LedgerAlertTimer { get; private set; }
+    public bool HasServerLog { get; private set; }
+    public float ServerLogPulseTimer { get; private set; }
+    public bool IsServerLogFlashing { get; private set; }
+    public CampaignDialogueLine? ActiveRadioDialogue { get; private set; }
+    public float ActiveRadioTimer { get; private set; }
     public float MessageTimer => _messageTimer;
     public string Message { get; private set; } = string.Empty;
     public string ActiveEvent { get; private set; } = string.Empty;
@@ -147,6 +162,19 @@ public sealed class CampaignRaidWorld
         TrackedTimer = 0f;
         SlowTimer = 0f;
         ScanRevealTimer = 0f;
+        HasHeavyTrainPart = false;
+        HasIpDatabase = false;
+        IpStrikeTimer = 0f;
+        LedgerAlertTimer = 0f;
+        HasServerLog = false;
+        ServerLogPulseTimer = 0f;
+        IsServerLogFlashing = false;
+        _serverLogFlashTimer = 0f;
+        _radioQueue.Clear();
+        ActiveRadioDialogue = null;
+        ActiveRadioTimer = 0f;
+        _radioLootTriggered = false;
+        _radioObjectiveOrEventTriggered = false;
         string locationName = TaskMapMatches && !string.IsNullOrWhiteSpace(chapter.LocationName)
             ? chapter.LocationName
             : CampaignMapInfo.Name(SelectedMapStyle);
@@ -177,6 +205,19 @@ public sealed class CampaignRaidWorld
         Tracers.Clear();
         SearchMarkers.Clear();
         Inventory.Clear();
+        HasHeavyTrainPart = false;
+        HasIpDatabase = false;
+        IpStrikeTimer = 0f;
+        LedgerAlertTimer = 0f;
+        HasServerLog = false;
+        ServerLogPulseTimer = 0f;
+        IsServerLogFlashing = false;
+        _serverLogFlashTimer = 0f;
+        _radioQueue.Clear();
+        ActiveRadioDialogue = null;
+        ActiveRadioTimer = 0f;
+        _radioLootTriggered = false;
+        _radioObjectiveOrEventTriggered = false;
     }
 
     public void Update(float dt, CampaignRaidInput input)
@@ -193,8 +234,11 @@ public sealed class CampaignRaidWorld
         TrackedTimer = Math.Max(0f, TrackedTimer - dt);
         SlowTimer = Math.Max(0f, SlowTimer - dt);
         ScanRevealTimer = Math.Max(0f, ScanRevealTimer - dt);
+        LedgerAlertTimer = Math.Max(0f, LedgerAlertTimer - dt);
         _messageTimer = Math.Max(0f, _messageTimer - dt);
 
+        UpdateHazards(dt);
+        UpdateRadioDialogue(dt);
         UpdatePlayer(dt, input);
         UpdateActors(dt);
         UpdateTracers(dt);
@@ -207,6 +251,36 @@ public sealed class CampaignRaidWorld
         {
             FinishRaid(CampaignRaidPhase.TimedOut, "撤离窗口关闭");
         }
+    }
+
+    public void QueueRadioDialogue(CampaignDialogueLine line)
+    {
+        if (line == null)
+        {
+            return;
+        }
+
+        if (ActiveRadioDialogue == null)
+        {
+            ActiveRadioDialogue = line;
+            ActiveRadioTimer = RadioLineDuration;
+            return;
+        }
+
+        _radioQueue.Enqueue(line);
+    }
+
+    public void AdvanceRadioDialogue()
+    {
+        if (_radioQueue.Count > 0)
+        {
+            ActiveRadioDialogue = _radioQueue.Dequeue();
+            ActiveRadioTimer = RadioLineDuration;
+            return;
+        }
+
+        ActiveRadioDialogue = null;
+        ActiveRadioTimer = 0f;
     }
 
     public void SetMessage(string message, float duration = 3f)
@@ -281,6 +355,7 @@ public sealed class CampaignRaidWorld
     public void DebugCompleteObjective()
     {
         MissionComplete = true;
+        TriggerMilestoneRadio();
         SetMessage("控制台：任务目标已完成", 3f);
     }
 
@@ -311,6 +386,7 @@ public sealed class CampaignRaidWorld
         {
             AddLootToInventory(kind);
         }
+        ApplyLootMechanics(kind, fromSearch: false);
         SetMessage("控制台获得 " + RaidLootInfo.Name(kind) + " x" + amount, 2f);
         EvaluateObjective();
     }
@@ -986,6 +1062,10 @@ public sealed class CampaignRaidWorld
         {
             baseSpeed *= 0.8f;
         }
+        if (HasHeavyTrainPart)
+        {
+            baseSpeed *= 0.85f;
+        }
         float speed = baseSpeed * (sprinting ? 1.42f : 1f);
         MoveActor(Player, move * speed * dt);
         Stamina = MathHelper.Clamp(
@@ -1290,8 +1370,17 @@ public sealed class CampaignRaidWorld
                 .FirstOrDefault();
             bool playerIsEnemy = Player.Alive && Player.Faction != actor.Faction;
             float playerDistance = Vector2.Distance(actor.Position, Player.Position);
+            float detectRange = 500f;
+            if (LedgerAlertTimer > 0f)
+            {
+                detectRange = Math.Max(detectRange, 700f);
+            }
+            if (IsServerLogFlashing)
+            {
+                detectRange = Math.Max(detectRange, 560f);
+            }
             bool canSeePlayer = playerIsEnemy &&
-                                (TrackedTimer > 0f || playerDistance <= 500f) &&
+                                (TrackedTimer > 0f || playerDistance <= detectRange) &&
                                 HasLineOfSight(actor.Position, Player.Position);
             float actorDistance = actorTarget == null
                 ? float.PositiveInfinity
@@ -1522,8 +1611,11 @@ public sealed class CampaignRaidWorld
             return;
         }
 
-        SearchProgress = Math.Min(1.35f, SearchProgress + dt);
-        if (SearchProgress < 1.35f)
+        float requiredSearchSeconds = ActiveLoot.Kind == RaidLootKind.InsuranceLedger
+            ? 4f
+            : 1.35f;
+        SearchProgress = Math.Min(requiredSearchSeconds, SearchProgress + dt);
+        if (SearchProgress < requiredSearchSeconds)
         {
             return;
         }
@@ -1544,13 +1636,7 @@ public sealed class CampaignRaidWorld
                 ? " +1"
                 : "  +" + ActiveLoot.Value),
             2f);
-        if (ActiveLoot.Kind == RaidLootKind.IpDatabase)
-        {
-            TrackedTimer = 300f;
-            HuntedCount += 2;
-            SpawnHunters(2);
-            SetMessage("警报触发：IP 数据库正在广播你的位置", 4f);
-        }
+        ApplyLootMechanics(ActiveLoot.Kind, fromSearch: true);
         SearchProgress = 0f;
         EvaluateObjective();
     }
@@ -1572,8 +1658,9 @@ public sealed class CampaignRaidWorld
             return;
         }
 
-        ExtractionProgress = Math.Min(5f, ExtractionProgress + dt);
-        if (ExtractionProgress >= 5f)
+        float requiredSeconds = 5f + ExtraExtractionSeconds;
+        ExtractionProgress = Math.Min(requiredSeconds, ExtractionProgress + dt);
+        if (ExtractionProgress >= requiredSeconds)
         {
             FinishRaid(CampaignRaidPhase.Extracted, "成功离开离线事故服务器");
         }
@@ -1615,7 +1702,181 @@ public sealed class CampaignRaidWorld
                 SetMessage("事件：查 IP - 敌对阵营已获得你的位置", 4f);
                 break;
         }
+        TriggerMilestoneRadio();
         EvaluateObjective();
+    }
+
+    private void UpdateHazards(float dt)
+    {
+        if (HasIpDatabase)
+        {
+            IpStrikeTimer = Math.Max(0f, IpStrikeTimer - dt);
+            if (IpStrikeTimer <= 0f)
+            {
+                IpStrikeTimer = 12f;
+                TrackedTimer = Math.Max(TrackedTimer, 6f);
+                int aliveHostiles = Actors.Count(actor => actor.Alive && actor.Faction != Player.Faction);
+                if (aliveHostiles < 18)
+                {
+                    SpawnHunters(1);
+                    HuntedCount++;
+                    if (Actors.Count > 0)
+                    {
+                        Actors[^1].PatrolTarget = Player.Position;
+                    }
+                }
+                AlertHostilesInRadius(900f);
+                SetMessage("定位打击警报：IP 数据库已锁定你的当前坐标", 3.5f);
+            }
+        }
+
+        if (HasServerLog)
+        {
+            if (IsServerLogFlashing)
+            {
+                _serverLogFlashTimer = Math.Max(0f, _serverLogFlashTimer - dt);
+                if (_serverLogFlashTimer <= 0f)
+                {
+                    IsServerLogFlashing = false;
+                }
+            }
+
+            ServerLogPulseTimer = Math.Max(0f, ServerLogPulseTimer - dt);
+            if (ServerLogPulseTimer <= 0f)
+            {
+                ServerLogPulseTimer = 6f;
+                IsServerLogFlashing = true;
+                _serverLogFlashTimer = 1.5f;
+                AlertHostilesInRadius(560f);
+                SetMessage("蓝光脉冲：服务器日志正在暴露你的方位", 2.2f);
+            }
+        }
+    }
+
+    private void UpdateRadioDialogue(float dt)
+    {
+        if (ActiveRadioDialogue == null)
+        {
+            return;
+        }
+
+        ActiveRadioTimer = Math.Max(0f, ActiveRadioTimer - dt);
+        if (ActiveRadioTimer <= 0f)
+        {
+            AdvanceRadioDialogue();
+        }
+    }
+
+    private void ApplyLootMechanics(RaidLootKind kind, bool fromSearch)
+    {
+        switch (kind)
+        {
+            case RaidLootKind.TrainPart:
+                HasHeavyTrainPart = true;
+                if (fromSearch)
+                {
+                    SetMessage("重度负重：火车部件使移动速度降低 15%", 3.5f);
+                }
+                break;
+            case RaidLootKind.IpDatabase:
+                bool firstIpDatabase = !HasIpDatabase;
+                HasIpDatabase = true;
+                if (firstIpDatabase)
+                {
+                    IpStrikeTimer = 12f;
+                }
+                TrackedTimer = Math.Max(TrackedTimer, 300f);
+                if (fromSearch)
+                {
+                    HuntedCount += 2;
+                    SpawnHunters(2);
+                    SetMessage("警报触发：IP 数据库每 12 秒定位打击，撤离读条 +3 秒", 4f);
+                }
+                break;
+            case RaidLootKind.InsuranceLedger:
+                LedgerAlertTimer = 6f;
+                AlertHostilesInRadius(700f);
+                if (fromSearch)
+                {
+                    SetMessage("破译警报：保险账本触发防盗信号，附近敌人正在围拢！", 4f);
+                }
+                break;
+            case RaidLootKind.ServerLog:
+                if (!HasServerLog)
+                {
+                    HasServerLog = true;
+                    ServerLogPulseTimer = 6f;
+                    IsServerLogFlashing = false;
+                    _serverLogFlashTimer = 0f;
+                }
+                if (fromSearch)
+                {
+                    SetMessage("高危日志：服务器日志每 6 秒发出蓝光脉冲暴露方位", 3.5f);
+                }
+                break;
+        }
+
+        if (IsStoryLoot(kind))
+        {
+            TriggerLootRadio();
+        }
+    }
+
+    private void AlertHostilesInRadius(float radius)
+    {
+        float radiusSquared = radius * radius;
+        foreach (CampaignRaidActor actor in Actors)
+        {
+            if (actor.Alive &&
+                actor.Faction != Player.Faction &&
+                Vector2.DistanceSquared(actor.Position, Player.Position) <= radiusSquared)
+            {
+                actor.PatrolTarget = Player.Position;
+            }
+        }
+    }
+
+    private static bool IsStoryLoot(RaidLootKind kind)
+    {
+        return kind is not (RaidLootKind.None or
+            RaidLootKind.Iron or
+            RaidLootKind.Gold or
+            RaidLootKind.Diamond);
+    }
+
+    private void TriggerLootRadio()
+    {
+        if (_radioLootTriggered || Chapter?.RadioLines == null || Chapter.RadioLines.Count == 0)
+        {
+            return;
+        }
+
+        _radioLootTriggered = true;
+        QueueRadioDialogue(Chapter.RadioLines[0]);
+    }
+
+    private void TriggerMilestoneRadio()
+    {
+        if (_radioObjectiveOrEventTriggered || Chapter?.RadioLines == null)
+        {
+            return;
+        }
+
+        _radioObjectiveOrEventTriggered = true;
+        if (Chapter.RadioLines.Count == 1)
+        {
+            if (!_radioLootTriggered)
+            {
+                _radioLootTriggered = true;
+                QueueRadioDialogue(Chapter.RadioLines[0]);
+            }
+            return;
+        }
+
+        for (int i = 1; i < Chapter.RadioLines.Count; i++)
+        {
+            QueueRadioDialogue(Chapter.RadioLines[i]);
+        }
     }
 
     private void SpawnHunters(int count)
@@ -1665,6 +1926,7 @@ public sealed class CampaignRaidWorld
         };
         if (MissionComplete)
         {
+            TriggerMilestoneRadio();
             SetMessage("任务目标完成 - 现在可以撤离", 4f);
         }
     }

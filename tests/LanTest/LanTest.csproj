@@ -6,6 +6,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\outputs\BedwarsGame\BedwarsGame.csproj" />
+    <ProjectReference Include="..\..\src\BedwarsGame\BedwarsGame.csproj" />
   </ItemGroup>
 </Project>

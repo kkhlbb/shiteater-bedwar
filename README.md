@@ -1,19 +1,20 @@
-# Bed Wars: Beacon & Spy
+# Bed Wars: Beacon & Spy（赤石起床）
 
-基于 C# 与 MonoGame（DesktopGL）制作的 2D 起床战争小游戏原型。玩家可在主菜单选择队伍，在空岛地图中搭方块造桥，摧毁敌方床、部署信标、进行传送突袭，并使用间谍伪装与间谍识破器对抗。
-
-本项目仅构建 Windows 版本。
-
-游戏界面为中文，运行时使用系统“微软雅黑”字体渲染，不需要额外美术或字体素材。
+基于 C# (.NET 10) 与 MonoGame（DesktopGL）制作的 2D 起床战争与单人撤离战役游戏，支持 **macOS / Windows** 跨平台构建与运行。游戏采用「魂系 × 空洞骑士 × Minecraft 体素」融合像素美术风格，中文通过 `FontStashSharp` 自动加载系统中文字体（并保留 5x7 像素 ASCII 回退）。
 
 ## 项目结构
 
-- `Game1.cs`：游戏主循环、菜单、HUD、输入、音效和联机客户端表现。
-- `Common/`：类型定义、平衡参数和文字渲染等共享代码。
-- `Campaign/`：独立单人撤离战役运行时、角色、搜刮、敌人 AI 与撤离结算。
-- `World/`：玩家、信标、地图世界、AI、战斗和方块空间索引。
-- `Network/`：局域网协议、连接和大厅消息。
-- `Content/`：音乐和 MonoGame 内容管线资源。
+- `BedwarsGame.sln`：顶层解决方案，统一管理主工程与测试工程。
+- `src/BedwarsGame/`：游戏主工程（`net10.0` · MonoGame DesktopGL）：
+  - `Program.cs` / `Game1.cs`：程序入口、MonoGame 生命周期、主循环、音频调度与存档入口。
+  - `UI/`：全游戏界面渲染与交互模块（开场动画 `Game1.Intro.cs`、主/暂停菜单 `Game1.Menus.cs`、起床战争渲染 `Game1.BedwarsRender.cs`、战役菜单/局内渲染 `Game1.CampaignMenus.cs` / `Game1.CampaignRaid.cs`、开发者控制台 `Game1.DebugConsole.cs`、以及 `UiTheme` / `UiSkin` / `TextRenderer`）。
+  - `World/`：起床战争核心模拟（按 `GameWorld.*.cs` 拆分为地图生成、AI、战斗、商店信标与地图事件，以及 `Player`、`Beacon`、`PieceGrid`）。
+  - `Campaign/`：独立单人撤离战役《离线事故》（罗生门剧本与差分对话 `Campaign.cs`、存档仓库 `CampaignSaveRepository.cs`、装备/商人模型 `CampaignRaidTypes.cs`、硬核道具机制与局内运行时 `CampaignRaidWorld.cs`）。
+  - `Network/`：局域网联机协议与心跳（`LanNetwork.cs`）、独立 64Hz 权威主机（`BedwarsMatchServer.cs`）与客户端同步（`Game1.Lan.cs`）。
+  - `Audio/`：程序化菜单合成音效（`MenuAudio.cs`）。
+  - `Common/`：全局平衡常量（`Balance.cs`）与核心共享类型（`GameTypes.cs`）。
+  - `Content/`：BGM 音乐、40 张魂系 UI/图标/盾徽、35 张战役精灵与立绘差分、2 张开场分镜原画及 `Content.mgcb`。
+- `tests/`：自动化回归测试工程（`BlockWalkTest` 与 `LanTest`）。
 
 ## 主菜单
 
@@ -117,16 +118,18 @@
 
 教程模式不会生成 AI 敌人，也不会触发最终决战。完成全部目标后按回车返回主菜单。
 
-## 运行
+## 构建与运行
 
-```powershell
-dotnet run
-```
+```bash
+# 构建全部工程（主工程 + 测试）
+dotnet build BedwarsGame.sln
 
-或直接运行编译产物：
+# 启动游戏（macOS / Windows 均可）
+dotnet run --project src/BedwarsGame/BedwarsGame.csproj
 
-```powershell
-.\bin\Debug\net10.0-windows\win-x64\BedwarsGame.exe
+# 运行自动化回归测试
+dotnet run --project tests/BlockWalkTest/BlockWalkTest.csproj
+dotnet run --project tests/LanTest/LanTest.csproj
 ```
 
 ## 操作

@@ -55,6 +55,10 @@ public partial class Game1 : Game
             UpdateCampaignMerchants(keyboard, mouse);
             return;
         }
+        if (_menuPage == MenuPage.CampaignMenu && UpdateCampaignMainMenu(keyboard, mouse))
+        {
+            return;
+        }
 
         List<MenuItem> items = GetMenuItems();
         if (items.Count == 0)

@@ -357,6 +357,7 @@ public partial class Game1 : Game
         {
             _menuBackground = _menuBackgrounds[Random.Shared.Next(_menuBackgrounds.Count)];
         }
+        LoadIntroAssets();
         _world = new GameWorld();
         if (CampaignRegistry.GetCampaigns().Count == 0)
         {
@@ -377,13 +378,13 @@ public partial class Game1 : Game
             MediaPlayer.IsRepeating = false;
             MediaPlayer.Volume = 0.4f;
             MediaPlayer.MediaStateChanged += OnMediaStateChanged;
-            PlayMenuMusic();
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[Game1] Failed to load music assets: {ex.Message}");
             _musicTracks.Clear();
         }
+        StartIntroSequence();
     }
 
     protected override void UnloadContent()
@@ -403,6 +404,8 @@ public partial class Game1 : Game
         _font?.Dispose();
         _font = null!;
         _uiSkin.Dispose();
+        _introBridgeTexture = null;
+        _introBedRaidTexture = null;
         MenuAudio.Dispose();
 
         _spriteBatch?.Dispose();
@@ -471,6 +474,11 @@ public partial class Game1 : Game
 
     private void OnMediaStateChanged(object? sender, EventArgs args)
     {
+        if (_introActive)
+        {
+            return;
+        }
+
         if (MediaPlayer.State == MediaState.Stopped)
         {
             if (_world.Mode == GameMode.Menu && !_campaignRaid.IsActive)
@@ -491,6 +499,11 @@ public partial class Game1 : Game
 
     private void UpdateMusic(GameTime gameTime)
     {
+        if (_introActive)
+        {
+            return;
+        }
+
         float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
 
         if (_world.Mode == GameMode.Menu && !_campaignRaid.IsActive)
@@ -551,6 +564,15 @@ public partial class Game1 : Game
         if (GamePad.GetState(PlayerIndex.One).Buttons.Back == ButtonState.Pressed)
         {
             Exit();
+            return;
+        }
+
+        if (_introActive)
+        {
+            UpdateIntro(gameTime, keyboard, mouse);
+            _previousKeyboard = keyboard;
+            _previousMouse = mouse;
+            base.Update(gameTime);
             return;
         }
 
@@ -753,6 +775,13 @@ public partial class Game1 : Game
 
     protected override void Draw(GameTime gameTime)
     {
+        if (_introActive)
+        {
+            DrawIntro();
+            base.Draw(gameTime);
+            return;
+        }
+
         if (_campaignRaid.IsActive)
         {
             GraphicsDevice.Clear(CampaignMapTheme.Background(_campaignRaid.SelectedMapStyle));

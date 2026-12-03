@@ -116,6 +116,12 @@ public partial class Game1 : Game
             return;
         }
 
+        if (_campaignRaid.ActiveRadioDialogue != null && WasPressed(keyboard, Keys.H))
+        {
+            _campaignRaid.AdvanceRadioDialogue();
+            MenuAudio.PlayConfirm();
+        }
+
         int clickedSlot = GetCampaignHotbarHoveredIndex(mouse);
         bool clickedHotbar = clickedSlot >= 0 &&
                              _scoreboardVisible == false &&
@@ -362,26 +368,57 @@ public partial class Game1 : Game
         {
             Color color = RaidLootInfo.Color(loot.Kind);
             float pulse = 0.9f + MathF.Sin(loot.Pulse) * 0.13f;
-            _spriteBatch.Draw(
-                _glow,
-                loot.Position,
-                null,
-                color * 0.42f,
-                0f,
-                new Vector2(64f),
-                0.38f * pulse,
-                SpriteEffects.None,
-                0f);
-            _spriteBatch.Draw(
-                _diamond,
-                loot.Position,
-                null,
-                color,
-                loot.Pulse * 0.25f,
-                new Vector2(_diamond.Width / 2f, _diamond.Height / 2f),
-                0.52f,
-                SpriteEffects.None,
-                0f);
+            Texture2D? lootSprite = _uiSkin.GetCampaignLootSprite(loot.Kind);
+            Color auraColor = loot.Kind is RaidLootKind.ServerLog or
+                RaidLootKind.IpDatabase or
+                RaidLootKind.DataShard or
+                RaidLootKind.PhoneRecording
+                ? UiTheme.SoulCyan
+                : UiTheme.TarnishedGold;
+            if (lootSprite != null)
+            {
+                float auraAlpha = 0.24f + 0.14f * MathF.Sin(loot.Pulse);
+                _spriteBatch.Draw(
+                    _glow,
+                    loot.Position,
+                    null,
+                    auraColor * auraAlpha,
+                    0f,
+                    new Vector2(64f),
+                    0.4f * pulse,
+                    SpriteEffects.None,
+                    0f);
+                DrawMapRing(loot.Position, (int)(20f * pulse), auraColor * (auraAlpha + 0.12f));
+                Rectangle lootRect = new(
+                    (int)loot.Position.X - 16,
+                    (int)(loot.Position.Y - 16 + MathF.Sin(loot.Pulse) * 1.8f),
+                    32,
+                    32);
+                _uiSkin.DrawIconFit(_spriteBatch, lootSprite, lootRect, Color.White);
+            }
+            else
+            {
+                _spriteBatch.Draw(
+                    _glow,
+                    loot.Position,
+                    null,
+                    color * 0.42f,
+                    0f,
+                    new Vector2(64f),
+                    0.38f * pulse,
+                    SpriteEffects.None,
+                    0f);
+                _spriteBatch.Draw(
+                    _diamond,
+                    loot.Position,
+                    null,
+                    color,
+                    loot.Pulse * 0.25f,
+                    new Vector2(_diamond.Width / 2f, _diamond.Height / 2f),
+                    0.52f,
+                    SpriteEffects.None,
+                    0f);
+            }
             if (Vector2.DistanceSquared(_campaignRaid.PlayerPosition, loot.Position) <= 145f * 145f)
             {
                 _font.Draw(
@@ -398,6 +435,27 @@ public partial class Game1 : Game
         foreach (CampaignRaidActor actor in _campaignRaid.Actors.Where(actor => actor.Alive))
         {
             DrawCampaignActor(actor, false);
+        }
+        if (_campaignRaid.HasServerLog && _campaignRaid.IsServerLogFlashing)
+        {
+            float pulsePhase = MathF.Abs(_campaignRaid.ServerLogPulseTimer * 1.6f) % 1f;
+            float secondaryPhase = (pulsePhase + 0.5f) % 1f;
+            int outerRadius = (int)(32f + pulsePhase * 110f);
+            int innerRadius = (int)(24f + secondaryPhase * 84f);
+            float outerAlpha = MathHelper.Clamp(1f - pulsePhase, 0.18f, 0.92f);
+            float innerAlpha = MathHelper.Clamp(1f - secondaryPhase, 0.15f, 0.72f);
+            _spriteBatch.Draw(
+                _glow,
+                _campaignRaid.PlayerPosition,
+                null,
+                UiTheme.SoulCyan * (0.2f + 0.18f * outerAlpha),
+                0f,
+                new Vector2(64f),
+                0.55f + pulsePhase * 0.45f,
+                SpriteEffects.None,
+                0f);
+            DrawMapRing(_campaignRaid.PlayerPosition, outerRadius, UiTheme.SoulCyan * outerAlpha);
+            DrawMapRing(_campaignRaid.PlayerPosition, innerRadius, UiTheme.SoulCyan * innerAlpha);
         }
         DrawCampaignActor(_campaignRaid.Player, true);
 
@@ -637,15 +695,48 @@ public partial class Game1 : Game
             (int)actor.Position.Y - 16,
             32,
             32);
-        _spriteBatch.Draw(
-            _pixel,
-            new Rectangle(rect.X + 4, rect.Y + 6, rect.Width, rect.Height),
-            Color.Black * 0.42f);
-        _spriteBatch.Draw(_pixel, rect, body);
-        _spriteBatch.Draw(
-            _pixel,
-            new Rectangle(rect.X + 3, rect.Y + 3, rect.Width - 6, rect.Height - 6),
-            UiTheme.Mix(body, Color.White, actor.HitFlash > 0f ? 0.25f : 0.09f));
+        bool isYifanWang = !string.IsNullOrEmpty(actor.Name) &&
+                           actor.Name.Contains("一帆王", StringComparison.Ordinal);
+        Texture2D? sprite = _uiSkin.GetCampaignCharacterSprite(actor.Faction, isYifanWang);
+        if (sprite != null)
+        {
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle((int)actor.Position.X - 15, (int)actor.Position.Y + 12, 30, 7),
+                Color.Black * 0.42f);
+            Rectangle spriteRect = new(
+                (int)actor.Position.X - 19,
+                (int)actor.Position.Y - 19,
+                38,
+                38);
+            SpriteEffects flip = actor.Facing.X < 0f
+                ? SpriteEffects.FlipHorizontally
+                : SpriteEffects.None;
+            Color spriteTint = actor.HitFlash > 0f
+                ? UiTheme.CrimsonBlood
+                : Color.White;
+            _spriteBatch.Draw(
+                sprite,
+                spriteRect,
+                null,
+                spriteTint,
+                0f,
+                Vector2.Zero,
+                flip,
+                0f);
+        }
+        else
+        {
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(rect.X + 4, rect.Y + 6, rect.Width, rect.Height),
+                Color.Black * 0.42f);
+            _spriteBatch.Draw(_pixel, rect, body);
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(rect.X + 3, rect.Y + 3, rect.Width - 6, rect.Height - 6),
+                UiTheme.Mix(body, Color.White, actor.HitFlash > 0f ? 0.25f : 0.09f));
+        }
         if (player)
         {
             CampaignWeaponKind heldWeapon =
@@ -990,6 +1081,42 @@ public partial class Game1 : Game
         DrawCampaignHotbar();
         DrawCampaignInteractionPrompt();
 
+        int debuffY = healthPanel.Bottom + 10;
+        if (_campaignRaid.HasHeavyTrainPart)
+        {
+            Rectangle heavyTag = new(healthPanel.X, debuffY, healthPanel.Width, 34);
+            _spriteBatch.Draw(_pixel, heavyTag, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.88f));
+            _spriteBatch.Draw(_pixel, new Rectangle(heavyTag.X, heavyTag.Y, 4, heavyTag.Height), UiTheme.CrimsonBlood);
+            _spriteBatch.Draw(_pixel, new Rectangle(heavyTag.X, heavyTag.Y, heavyTag.Width, 1), UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.72f));
+            _spriteBatch.Draw(_pixel, new Rectangle(heavyTag.X, heavyTag.Bottom - 1, heavyTag.Width, 1), UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.72f));
+            _spriteBatch.Draw(_pixel, new Rectangle(heavyTag.Right - 1, heavyTag.Y, 1, heavyTag.Height), UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.72f));
+            DrawCampaignIconLabel(
+                _uiSkin.GetCampaignLootSprite(RaidLootKind.TrainPart),
+                "重度负重：移速 -15%",
+                new Vector2(heavyTag.X + 12, heavyTag.Y + 8),
+                0.82f,
+                UiTheme.Mix(UiTheme.TarnishedGold, UiTheme.CrimsonBlood, 0.28f),
+                18);
+            debuffY += 40;
+        }
+        if (_campaignRaid.HasIpDatabase)
+        {
+            Rectangle ipTag = new(healthPanel.X, debuffY, healthPanel.Width, 34);
+            _spriteBatch.Draw(_pixel, ipTag, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.88f));
+            _spriteBatch.Draw(_pixel, new Rectangle(ipTag.X, ipTag.Y, 4, ipTag.Height), UiTheme.CrimsonBlood);
+            _spriteBatch.Draw(_pixel, new Rectangle(ipTag.X, ipTag.Y, ipTag.Width, 1), UiTheme.WithAlpha(UiTheme.CrimsonBlood, 0.85f));
+            _spriteBatch.Draw(_pixel, new Rectangle(ipTag.X, ipTag.Bottom - 1, ipTag.Width, 1), UiTheme.WithAlpha(UiTheme.CrimsonBlood, 0.85f));
+            _spriteBatch.Draw(_pixel, new Rectangle(ipTag.Right - 1, ipTag.Y, 1, ipTag.Height), UiTheme.WithAlpha(UiTheme.CrimsonBlood, 0.85f));
+            DrawCampaignIconLabel(
+                _uiSkin.GetCampaignLootSprite(RaidLootKind.IpDatabase),
+                $"IP 定位打击：{_campaignRaid.IpStrikeTimer:0.0}s · 撤离 +{_campaignRaid.ExtraExtractionSeconds:0}s",
+                new Vector2(ipTag.X + 12, ipTag.Y + 8),
+                0.78f,
+                UiTheme.Mix(UiTheme.CrimsonBlood, UiTheme.BoneWhite, 0.28f),
+                18);
+            debuffY += 40;
+        }
+
         if (_campaignRaid.MessageTimer > 0f)
         {
             Rectangle message = new(ScreenWidth / 2 - 280, 120, 560, 48);
@@ -1009,6 +1136,44 @@ public partial class Game1 : Game
                 isDangerEvent ? UiTheme.TarnishedGold : UiTheme.BoneWhite,
                 true,
                 true);
+        }
+
+        if (_campaignRaid.LedgerAlertTimer > 0f)
+        {
+            int ledgerBannerY = _campaignRaid.MessageTimer > 0f ? 174 : 120;
+            Rectangle ledgerBanner = new(ScreenWidth / 2 - 270, ledgerBannerY, 540, 42);
+            _uiSkin.DrawEventBanner(
+                _spriteBatch,
+                _pixel,
+                ledgerBanner,
+                0.96f,
+                UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.35f));
+            _font.Draw(
+                _spriteBatch,
+                $"黑市账本警报：敌人正在围剿（{_campaignRaid.LedgerAlertTimer:0.0}s）",
+                ledgerBanner.Center.ToVector2(),
+                0.88f,
+                UiTheme.TarnishedGold,
+                true,
+                true);
+        }
+
+        bool hasFullscreenOverlay = _campaignBackpackOpen ||
+                                    _campaignMapOverlayOpen ||
+                                    _campaignTaskOverlayOpen ||
+                                    _campaignPauseOpen ||
+                                    _campaignRaid.IsFinished;
+        if (!hasFullscreenOverlay && _campaignRaid.ActiveRadioDialogue != null)
+        {
+            _uiSkin.DrawDialogueBox(
+                _spriteBatch,
+                _pixel,
+                _font,
+                ScreenWidth,
+                ScreenHeight,
+                _campaignRaid.ActiveRadioDialogue,
+                "[H] 跳过电台",
+                0.92f);
         }
     }
 
@@ -1214,8 +1379,9 @@ public partial class Game1 : Game
         else if (_campaignRaid.ActiveExtraction != null && !_campaignRaid.IsFinished)
         {
             isExtraction = true;
+            float totalExtractSeconds = 5.0f + _campaignRaid.ExtraExtractionSeconds;
             text = _campaignRaid.ExtractionProgress > 0f
-                ? "撤离中 " + _campaignRaid.ExtractionProgress.ToString("0.0") + " / 5.0"
+                ? "撤离中 " + _campaignRaid.ExtractionProgress.ToString("0.0") + " / " + totalExtractSeconds.ToString("0.0")
                 : "按住 E 从 " + _campaignRaid.ActiveExtraction.Name + " 撤离";
         }
         if (string.IsNullOrEmpty(text))
@@ -1491,30 +1657,55 @@ public partial class Game1 : Game
             UiTheme.TarnishedGold,
             false,
             true);
-        List<string> groups = _campaignRaid.Inventory
+        List<(RaidLootKind Kind, int Count)> lootGroups = _campaignRaid.Inventory
             .GroupBy(kind => kind)
-            .Select(group =>
-                RaidLootInfo.Name(group.Key) + " x" + group.Count())
+            .Select(group => (group.Key, group.Count()))
             .ToList();
-        bool emptyBag = groups.Count == 0;
-        if (emptyBag)
+        if (lootGroups.Count == 0)
         {
-            groups.Add("背包为空");
-        }
-        for (int i = 0; i < groups.Count && i < 16; i++)
-        {
-            int column = i % 2;
-            int row = i / 2;
             _font.Draw(
                 _spriteBatch,
-                groups[i],
-                new Vector2(
-                    inventory.X + 20 + column * 300,
-                    inventory.Y + 48 + row * 31),
+                "背包为空",
+                new Vector2(inventory.X + 20, inventory.Y + 48),
                 0.78f,
-                emptyBag ? UiTheme.TextMuted : UiTheme.BoneWhite,
+                UiTheme.TextMuted,
                 false,
                 true);
+        }
+        else
+        {
+            for (int i = 0; i < lootGroups.Count && i < 16; i++)
+            {
+                (RaidLootKind kind, int count) = lootGroups[i];
+                int column = i % 2;
+                int row = i / 2;
+                int itemX = inventory.X + 20 + column * 300;
+                int itemY = inventory.Y + 46 + row * 38;
+                Texture2D? lootSprite = _uiSkin.GetCampaignLootSprite(kind);
+                if (lootSprite != null)
+                {
+                    _uiSkin.DrawIconFit(
+                        _spriteBatch,
+                        lootSprite,
+                        new Rectangle(itemX, itemY, 32, 32),
+                        Color.White);
+                }
+                else
+                {
+                    _spriteBatch.Draw(
+                        _pixel,
+                        new Rectangle(itemX + 4, itemY + 4, 24, 24),
+                        RaidLootInfo.Color(kind));
+                }
+                _font.Draw(
+                    _spriteBatch,
+                    RaidLootInfo.Name(kind) + " x" + count,
+                    new Vector2(itemX + 40, itemY + 8),
+                    0.78f,
+                    UiTheme.BoneWhite,
+                    false,
+                    true);
+            }
         }
         _spriteBatch.Draw(
             _pixel,

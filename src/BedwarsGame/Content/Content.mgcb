@@ -857,3 +857,25 @@
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
 /build:Campaign/dialogue_portraits/yifanwang_tired.png
+
+#begin intro/intro_bridge_beacon.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/build:intro/intro_bridge_beacon.jpg
+
+#begin intro/intro_bed_raid.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=False
+/processorParam:PremultiplyAlpha=True
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/build:intro/intro_bed_raid.jpg

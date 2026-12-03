@@ -1,24 +1,27 @@
-# Build output
+# Build outputs
 **/bin/
 **/obj/
 **/publish/
+artifacts/
 
-# IDE and user settings
+# IDE and editor settings
 .vs/
 .vscode/
+.idea/
 *.user
 *.suo
 *.rsuser
-*.zip
+*.sln.iml
 
-# Local logs and temporary files
+# Archives, logs and temporary files
+*.zip
 *.log
 *.tmp
-work/tmp/
+tmp/
 
 # Generated MonoGame content
-outputs/BedwarsGame/Content/bin/
-outputs/BedwarsGame/Content/obj/
+src/BedwarsGame/Content/bin/
+src/BedwarsGame/Content/obj/
 
 # OS metadata
 .DS_Store
