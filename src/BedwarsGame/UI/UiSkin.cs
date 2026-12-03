@@ -19,6 +19,7 @@ public sealed class UiSkin : IDisposable
     private readonly Dictionary<string, Texture2D?> _textures = new(StringComparer.OrdinalIgnoreCase);
 
     public bool IsLoaded { get; private set; }
+    public float AnimationTime { get; set; }
 
     // UI frames, bars, slots, and panels (11)
     public Texture2D? BarHpFull { get; private set; }
@@ -481,6 +482,10 @@ public sealed class UiSkin : IDisposable
         {
             Color drawColor = UiTheme.WithAlpha(tint ?? Color.White, alpha);
             spriteBatch.Draw(texture, bounds, drawColor);
+            if (selected)
+            {
+                DrawSelectedMenuFx(spriteBatch, fallbackPixel, bounds, alpha);
+            }
             return;
         }
 
@@ -494,6 +499,36 @@ public sealed class UiSkin : IDisposable
         {
             Rectangle accent = new(bounds.X, bounds.Y, 3, bounds.Height);
             spriteBatch.Draw(fallbackPixel, accent, UiTheme.WithAlpha(UiTheme.Gold, alpha));
+            DrawSelectedMenuFx(spriteBatch, fallbackPixel, bounds, alpha);
+        }
+    }
+
+    private void DrawSelectedMenuFx(SpriteBatch spriteBatch, Texture2D pixel, Rectangle bounds, float alpha)
+    {
+        float pulse = 0.5f + 0.5f * MathF.Sin(AnimationTime * 4.2f);
+
+        // Soft pulsing gold rim glow
+        Color rim = UiTheme.WithAlpha(UiTheme.TarnishedGold, alpha * (0.22f + 0.24f * pulse));
+        spriteBatch.Draw(pixel, new Rectangle(bounds.X + 2, bounds.Y + 1, Math.Max(1, bounds.Width - 4), 1), rim);
+        spriteBatch.Draw(pixel, new Rectangle(bounds.X + 2, bounds.Bottom - 2, Math.Max(1, bounds.Width - 4), 1), rim);
+
+        // Periodic diagonal-feel shimmer sweep across selected button
+        float cycle = (AnimationTime * 0.55f) % 1.0f;
+        if (cycle < 0.42f && bounds.Width > 32)
+        {
+            float sweepT = cycle / 0.42f;
+            int bandW = Math.Clamp(bounds.Width / 5, 18, 56);
+            int sweepX = bounds.X + (int)((bounds.Width + bandW) * sweepT) - bandW;
+            int clipLeft = Math.Max(bounds.X + 2, sweepX);
+            int clipRight = Math.Min(bounds.Right - 2, sweepX + bandW);
+            if (clipRight > clipLeft)
+            {
+                float sheenAlpha = MathF.Sin(sweepT * MathF.PI) * 0.14f * alpha;
+                spriteBatch.Draw(
+                    pixel,
+                    new Rectangle(clipLeft, bounds.Y + 2, clipRight - clipLeft, Math.Max(1, bounds.Height - 4)),
+                    UiTheme.WithAlpha(UiTheme.BoneWhite, sheenAlpha));
+            }
         }
     }
 
@@ -536,6 +571,13 @@ public sealed class UiSkin : IDisposable
 
             spriteBatch.Draw(fallbackPixel, bounds, UiTheme.WithAlpha(fill, alpha * 0.92f));
             DrawRectBorder(spriteBatch, fallbackPixel, bounds, UiTheme.WithAlpha(border, alpha), 1);
+        }
+
+        if (style != UiSlotStyle.Normal && bounds.Width >= 8 && bounds.Height >= 8)
+        {
+            float pulse = 0.5f + 0.5f * MathF.Sin(AnimationTime * 4.5f);
+            Color glowColor = style == UiSlotStyle.Soul ? UiTheme.SoulCyan : UiTheme.TarnishedGold;
+            DrawRectBorder(spriteBatch, fallbackPixel, bounds, UiTheme.WithAlpha(glowColor, alpha * (0.28f + 0.32f * pulse)), 1);
         }
 
         if (icon != null)
@@ -582,6 +624,37 @@ public sealed class UiSkin : IDisposable
         DrawMeterBar(spriteBatch, fallbackPixel, bounds, ratio, opacity, BarHpFull, BarHpFill, UiTheme.CrimsonBlood);
     }
 
+    public void DrawHpBar(
+        SpriteBatch spriteBatch,
+        Texture2D fallbackPixel,
+        Rectangle bounds,
+        float ratio,
+        float trailRatio,
+        float opacity)
+    {
+        DrawMeterBar(spriteBatch, fallbackPixel, bounds, ratio, opacity, BarHpFull, BarHpFill, UiTheme.CrimsonBlood);
+
+        float clampedRatio = Math.Clamp(ratio, 0f, 1f);
+        float clampedTrail = Math.Clamp(trailRatio, 0f, 1f);
+        float alpha = Math.Clamp(opacity, 0f, 1f);
+        if (clampedTrail > clampedRatio + 0.005f && bounds.Width > 6 && bounds.Height > 4 && alpha > 0.01f)
+        {
+            int insetX = Math.Max(2, bounds.Width / 40);
+            int insetY = Math.Max(2, bounds.Height / 5);
+            int innerW = Math.Max(1, bounds.Width - insetX * 2);
+            int innerH = Math.Max(2, bounds.Height - insetY * 2);
+            int startX = bounds.X + insetX + (int)(innerW * clampedRatio);
+            int endX = bounds.X + insetX + (int)(innerW * clampedTrail);
+            if (endX > startX)
+            {
+                spriteBatch.Draw(
+                    fallbackPixel,
+                    new Rectangle(startX, bounds.Y + insetY, endX - startX, innerH),
+                    UiTheme.WithAlpha(UiTheme.TarnishedGold, alpha * 0.78f));
+            }
+        }
+    }
+
     public void DrawBedBar(
         SpriteBatch spriteBatch,
         Texture2D fallbackPixel,
@@ -626,27 +699,32 @@ public sealed class UiSkin : IDisposable
         int screenHeight,
         CampaignDialogueLine line,
         string? hintText = null,
-        float opacity = 1f)
+        float opacity = 1f,
+        int visibleChars = int.MaxValue,
+        float enterProgress = 1f)
     {
         if (spriteBatch == null || fallbackPixel == null || font == null || line == null || screenWidth <= 0 || screenHeight <= 0)
         {
             return;
         }
 
-        float alpha = Math.Clamp(opacity, 0f, 1f);
+        float enter = Math.Clamp(enterProgress, 0f, 1f);
+        float alpha = Math.Clamp(opacity, 0f, 1f) * enter;
         if (alpha <= 0f)
         {
             return;
         }
 
         float uiScale = Math.Clamp(MathF.Min(screenWidth / 1280f, screenHeight / 720f), 0.7f, 1.35f);
+        int slideY = (int)MathF.Round((1f - enter) * 22f * uiScale);
+        int portraitSlideX = (int)MathF.Round((1f - enter) * 38f * uiScale);
         int boxHeight = Math.Clamp((int)MathF.Round(156f * uiScale), 116, Math.Max(116, screenHeight - 32));
         int bottomMargin = Math.Max(10, (int)MathF.Round(22f * uiScale));
         int sideMarginTotal = (int)MathF.Round(180f * uiScale);
         int boxWidth = Math.Clamp(screenWidth - sideMarginTotal, Math.Min(360, screenWidth - 24), screenWidth - 24);
         int leftBias = (int)MathF.Round(16f * uiScale);
         int boxX = Math.Max(12, (screenWidth - boxWidth) / 2 - leftBias);
-        int boxY = Math.Max(12, screenHeight - bottomMargin - boxHeight);
+        int boxY = Math.Max(12, screenHeight - bottomMargin - boxHeight) + slideY;
         Rectangle boxBounds = new(boxX, boxY, boxWidth, boxHeight);
 
         // Bottom-right pop-out anime portrait (220x220 at 1280x720, bottom aligned with dialogue box)
@@ -656,7 +734,7 @@ public sealed class UiSkin : IDisposable
         int portraitX = Math.Clamp(
             boxBounds.Right - portraitSize + portraitOverhangRight,
             boxBounds.X + Math.Max(120, boxBounds.Width / 2),
-            Math.Max(12, screenWidth - portraitSize - 12));
+            Math.Max(12, screenWidth - portraitSize - 12)) + portraitSlideX;
         int portraitY = Math.Max(8, boxBounds.Bottom - portraitSize);
         Rectangle portraitBounds = new(portraitX, portraitY, portraitSize, portraitSize);
 
@@ -735,11 +813,16 @@ public sealed class UiSkin : IDisposable
                 shadow: true);
         }
 
-        // Body text with CJK/English width-aware wrapping
+        // Body text with CJK/English width-aware wrapping + optional typewriter reveal
         float bodyScale = 0.85f * uiScale;
         int bodyStartY = dividerY + Math.Max(7, (int)MathF.Round(10f * uiScale));
         int bodyBottomLimit = hintTopY - Math.Max(4, (int)MathF.Round(6f * uiScale));
-        List<string> wrappedLines = WrapTextByWidth(font, line.Text ?? string.Empty, bodyScale, textWidth);
+        string rawBody = line.Text ?? string.Empty;
+        string displayBody = visibleChars >= rawBody.Length
+            ? rawBody
+            : rawBody.Substring(0, Math.Max(0, visibleChars));
+        bool typingActive = visibleChars < rawBody.Length;
+        List<string> wrappedLines = WrapTextByWidth(font, displayBody, bodyScale, textWidth);
         int lineHeight = Math.Max(
             (int)MathF.Ceiling(font.Measure("汉Ag", bodyScale).Y) + Math.Max(3, (int)MathF.Round(5f * uiScale)),
             (int)MathF.Round(24f * uiScale));
@@ -753,9 +836,15 @@ public sealed class UiSkin : IDisposable
                 break;
             }
 
+            string renderLine = wrappedLines[i];
+            if (typingActive && i == wrappedLines.Count - 1 && (int)(AnimationTime * 8f) % 2 == 0)
+            {
+                renderLine += "_";
+            }
+
             font.Draw(
                 spriteBatch,
-                wrappedLines[i],
+                renderLine,
                 new Vector2(textLeft, cursorY),
                 bodyScale,
                 bodyColor,

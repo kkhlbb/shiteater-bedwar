@@ -991,7 +991,7 @@ public partial class Game1 : Game
 
         float hpRatio = player.MaxHealth > 0f ? MathHelper.Clamp(player.Health / player.MaxHealth, 0f, 1f) : 0f;
         Rectangle hpBar = new(panel.X + 76, panel.Y + 11, 240, 16);
-        _uiSkin.DrawHpBar(_spriteBatch, _pixel, hpBar, hpRatio, _hudOpacity);
+        _uiSkin.DrawHpBar(_spriteBatch, _pixel, hpBar, hpRatio, _uiAnim.BedwarsHpTrail, _hudOpacity);
         _font.Draw(
             _spriteBatch,
             (int)Math.Ceiling(player.Health) + "/" + (int)player.MaxHealth,
@@ -1189,7 +1189,9 @@ public partial class Game1 : Game
 
         for (int i = 0; i < 7; i++)
         {
-            Rectangle bounds = GetHotbarSlotBounds(i);
+            Rectangle baseBounds = GetHotbarSlotBounds(i);
+            int lift = _uiAnim.GetBedwarsHotbarLift(i);
+            Rectangle bounds = new(baseBounds.X, baseBounds.Y - lift, baseBounds.Width, baseBounds.Height);
             bool unlocked = IsHotbarSlotUnlocked(player, i);
             bool selected = unlocked && player.SelectedItem == i;
             bool hover = hovered == i;
@@ -1249,7 +1251,7 @@ public partial class Game1 : Game
         int hotbarWidth = lastSlot.Right - firstSlot.Left;
         Rectangle health = new(firstSlot.X, firstSlot.Y - 28, hotbarWidth, 20);
         float healthRatio = player.MaxHealth > 0f ? MathHelper.Clamp(player.Health / player.MaxHealth, 0f, 1f) : 0f;
-        _uiSkin.DrawHpBar(_spriteBatch, _pixel, health, healthRatio, _hudOpacity);
+        _uiSkin.DrawHpBar(_spriteBatch, _pixel, health, healthRatio, _uiAnim.BedwarsHpTrail, _hudOpacity);
         string healthText = (int)Math.Ceiling(player.Health) + " / " + (int)player.MaxHealth;
         if (player.TeleportCooldown > 0f)
         {

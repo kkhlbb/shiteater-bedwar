@@ -58,6 +58,7 @@ public partial class Game1 : Game
     private readonly List<Vector2> _rainDrops = new();
     private bool _rainInitialized;
     private readonly List<AmbientParticle> _ambientParticles = new();
+    private readonly UiAnimator _uiAnim = new(ScreenWidth, ScreenHeight);
     private readonly Random _ambientRandom = new();
     private MapStyle _ambientMapStyle;
     private bool _ambientInitialized;
@@ -552,6 +553,24 @@ public partial class Game1 : Game
 
     protected override void Update(GameTime gameTime)
     {
+        float frameDt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        _uiAnim.Update(frameDt);
+        _uiSkin.AnimationTime = _uiAnim.UiTime;
+
+        if (_campaignRaid.IsActive)
+        {
+            _uiAnim.UpdateCampaignHp(frameDt, _campaignRaid.HealthRatio, !_campaignRaid.IsFinished);
+            _uiAnim.UpdateCampaignHotbar(_campaignRaid.SelectedSlot);
+        }
+        else if (_world.Mode == GameMode.Playing && _world.Controlled != null)
+        {
+            float bwHp = _world.Controlled.MaxHealth > 0f
+                ? _world.Controlled.Health / _world.Controlled.MaxHealth
+                : 0f;
+            _uiAnim.UpdateBedwarsHp(frameDt, bwHp, _world.Controlled.Alive);
+            _uiAnim.UpdateBedwarsHotbar(_world.Controlled.SelectedItem);
+        }
+
         KeyboardState keyboard = Keyboard.GetState();
         MouseState mouse = Mouse.GetState();
         _scoreboardVisible = keyboard.IsKeyDown(Keys.Tab) &&
@@ -881,9 +900,10 @@ public partial class Game1 : Game
             }
         }
 
+        Vector2 shake = _world.Mode == GameMode.Playing ? _uiAnim.GetScreenShakeOffset() : Vector2.Zero;
         return new Vector2(
-            MathHelper.Clamp(followPosition.X - ScreenWidth / 2f, 0f, GameWorld.WorldWidth - ScreenWidth),
-            MathHelper.Clamp(followPosition.Y - ScreenHeight / 2f, 0f, GameWorld.WorldHeight - ScreenHeight));
+            MathHelper.Clamp(followPosition.X - ScreenWidth / 2f + shake.X, 0f, GameWorld.WorldWidth - ScreenWidth),
+            MathHelper.Clamp(followPosition.Y - ScreenHeight / 2f + shake.Y, 0f, GameWorld.WorldHeight - ScreenHeight));
     }
 
     private Vector2 GetMoveInput(KeyboardState keyboard)

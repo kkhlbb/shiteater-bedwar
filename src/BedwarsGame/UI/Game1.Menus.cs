@@ -449,6 +449,7 @@ public partial class Game1 : Game
     {
         bool enteringRoot = page == MenuPage.Root && _menuPage != MenuPage.Root;
         _menuPage = page;
+        _uiAnim.TriggerPageTransition();
         _menuSelection = 0;
         _menuStatus = string.Empty;
         _menuStatusTimer = 0f;
@@ -1247,6 +1248,7 @@ public partial class Game1 : Game
         {
             DrawMenuBackdrop();
         }
+        _uiAnim.DrawMenuAtmosphereParticles(_spriteBatch, _pixel, ScreenWidth, ScreenHeight, _menuBackgroundParallax, 0.95f);
         _spriteBatch.Draw(_pixel, new Rectangle(0, 0, ScreenWidth, 4), UiTheme.VoidBlack);
         _spriteBatch.Draw(_pixel, new Rectangle(0, 4, ScreenWidth, 2), UiTheme.TarnishedGold);
         _spriteBatch.Draw(_pixel, new Rectangle(0, 6, ScreenWidth, 2), UiTheme.WithAlpha(UiTheme.CrimsonBlood, 0.85f));
@@ -1620,20 +1622,24 @@ public partial class Game1 : Game
         List<MenuItem> items = GetMenuItems();
         for (int i = 0; i < items.Count; i++)
         {
-            Rectangle bounds = GetMenuItemBounds(i);
+            Rectangle baseBounds = GetMenuItemBounds(i);
+            float stagger = _uiAnim.GetStaggerProgress(i);
+            int slideX = _uiAnim.GetStaggerOffsetX(i, 24f);
             bool selected = i == _menuSelection;
+            int selectLiftY = selected ? -2 : 0;
+            Rectangle bounds = new(baseBounds.X + slideX, baseBounds.Y + selectLiftY, baseBounds.Width, baseBounds.Height);
             Color accent = GetMenuAccent(i);
-            _uiSkin.DrawMenuItem(_spriteBatch, _pixel, bounds, selected, 0.96f);
+            _uiSkin.DrawMenuItem(_spriteBatch, _pixel, bounds, selected, 0.96f * stagger);
             if (selected)
             {
                 _spriteBatch.Draw(
                     _pixel,
                     new Rectangle(bounds.X + 12, bounds.Center.Y, 44, 2),
-                    accent);
+                    accent * stagger);
                 _spriteBatch.Draw(
                     _pixel,
                     new Rectangle(bounds.Right - 56, bounds.Center.Y, 44, 2),
-                    accent);
+                    accent * stagger);
             }
             _font.Draw(
                 _spriteBatch,

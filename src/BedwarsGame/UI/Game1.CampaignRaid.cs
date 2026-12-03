@@ -934,7 +934,7 @@ public partial class Game1 : Game
             true);
 
         Rectangle hpRect = new(healthPanel.X + 16, healthPanel.Y + 38, 336, 20);
-        _uiSkin.DrawHpBar(_spriteBatch, _pixel, hpRect, _campaignRaid.HealthRatio);
+        _uiSkin.DrawHpBar(_spriteBatch, _pixel, hpRect, _campaignRaid.HealthRatio, _uiAnim.CampaignHpTrail, 1f);
         _font.Draw(
             _spriteBatch,
             ((int)Math.Ceiling(player.Health)) + " / " + ((int)player.MaxHealth),
@@ -1165,6 +1165,10 @@ public partial class Game1 : Game
                                     _campaignRaid.IsFinished;
         if (!hasFullscreenOverlay && _campaignRaid.ActiveRadioDialogue != null)
         {
+            float radioElapsed = Math.Max(0f, 6.5f - _campaignRaid.ActiveRadioTimer);
+            string radioText = _campaignRaid.ActiveRadioDialogue.Text ?? string.Empty;
+            int radioVisible = Math.Clamp((int)(radioElapsed * 42f), 1, Math.Max(1, radioText.Length));
+            float radioEnter = UiAnimator.EaseOutCubic(Math.Clamp(radioElapsed / 0.22f, 0f, 1f));
             _uiSkin.DrawDialogueBox(
                 _spriteBatch,
                 _pixel,
@@ -1173,7 +1177,9 @@ public partial class Game1 : Game
                 ScreenHeight,
                 _campaignRaid.ActiveRadioDialogue,
                 "[H] 跳过电台",
-                0.92f);
+                0.92f,
+                radioVisible,
+                radioEnter);
         }
     }
 
@@ -1234,7 +1240,9 @@ public partial class Game1 : Game
         int hovered = GetCampaignHotbarHoveredIndex(Mouse.GetState());
         for (int i = 0; i < 7; i++)
         {
-            Rectangle slot = GetCampaignHotbarBounds(i);
+            Rectangle baseSlot = GetCampaignHotbarBounds(i);
+            int lift = _uiAnim.GetCampaignHotbarLift(i);
+            Rectangle slot = new(baseSlot.X, baseSlot.Y - lift, baseSlot.Width, baseSlot.Height);
             bool selected = _campaignRaid.SelectedSlot == i;
             bool available = i switch
             {

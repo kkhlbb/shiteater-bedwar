@@ -26,6 +26,7 @@ public partial class Game1 : Game
 
         _campaignDialogueLines = lines;
         _campaignDialogueIndex = 0;
+        _uiAnim.ResetDialogueReveal();
     }
 
     private void CloseCampaignDialogue()
@@ -54,6 +55,14 @@ public partial class Game1 : Game
             WasPressed(keyboard, Keys.Enter) ||
             WasLeftMousePressed(mouse))
         {
+            int curIdx = Math.Clamp(_campaignDialogueIndex, 0, _campaignDialogueLines.Count - 1);
+            int totalChars = (_campaignDialogueLines[curIdx].Text ?? string.Empty).Length;
+            if (!_uiAnim.IsDialogueFullyRevealed(totalChars))
+            {
+                _uiAnim.CompleteDialogueReveal();
+                return true;
+            }
+
             _campaignDialogueIndex++;
             if (_campaignDialogueIndex >= _campaignDialogueLines.Count)
             {
@@ -62,6 +71,7 @@ public partial class Game1 : Game
             }
             else
             {
+                _uiAnim.ResetDialogueReveal();
                 MenuAudio.PlayMove();
             }
             return true;
@@ -79,6 +89,8 @@ public partial class Game1 : Game
 
         int index = Math.Clamp(_campaignDialogueIndex, 0, _campaignDialogueLines.Count - 1);
         CampaignDialogueLine currentLine = _campaignDialogueLines[index];
+        int totalChars = (currentLine.Text ?? string.Empty).Length;
+        int visibleChars = _uiAnim.GetDialogueVisibleChars(totalChars);
         string hint = $"[{index + 1}/{_campaignDialogueLines.Count}] [Space / 左键] 继续 · [Esc] 跳过";
         _uiSkin.DrawDialogueBox(
             _spriteBatch,
@@ -88,7 +100,9 @@ public partial class Game1 : Game
             ScreenHeight,
             currentLine,
             hint,
-            0.96f);
+            0.96f,
+            visibleChars,
+            _uiAnim.DialogueEnterProgress);
     }
 
     private IReadOnlyList<CampaignDialogueLine>? GetCampaignEndingOutroLines()
