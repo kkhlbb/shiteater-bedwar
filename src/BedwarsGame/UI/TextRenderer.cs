@@ -296,14 +296,14 @@ public sealed class TextRenderer : IDisposable
         if (shadow)
         {
             float shadowOffset = MathF.Max(1f, MathF.Round(2f * scale));
-            font.DrawText(
-                spriteBatch,
+            spriteBatch.DrawString(
+                font,
                 text,
                 drawPosition + new Vector2(shadowOffset, shadowOffset),
                 new Color(0, 0, 0, (int)(190f * color.A / 255f)));
         }
 
-        font.DrawText(spriteBatch, text, drawPosition, color);
+        spriteBatch.DrawString(font, text, drawPosition, color);
     }
 
     private static FontSystem? CreateSystemFont()
