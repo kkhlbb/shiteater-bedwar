@@ -40,6 +40,7 @@ public partial class Game1 : Game
     private readonly List<Song> _musicTracks = new();
     private Song? _menuMusic;
     private Song? _finalMusic;
+    private Song? _campaignMusic;
     private readonly Random _musicRandom = new();
     private int _currentMusicIndex = -1;
     private bool _musicSwitching;
@@ -374,10 +375,11 @@ public partial class Game1 : Game
         MenuAudio.Volume = _menuSoundVolume;
         try
         {
-            _musicTracks.Add(Content.Load<Song>("game_music"));
-            _musicTracks.Add(Content.Load<Song>("game_music2"));
-            _menuMusic = Content.Load<Song>("fb");
-            _finalMusic = Content.Load<Song>("nextgen_nf1");
+            _musicTracks.Add(Content.Load<Song>("battle_skyraid"));
+            _musicTracks.Add(Content.Load<Song>("battle_shadow_groove"));
+            _menuMusic = Content.Load<Song>("menu_theme");
+            _finalMusic = Content.Load<Song>("final_boss");
+            _campaignMusic = Content.Load<Song>("campaign_raid");
             MediaPlayer.IsRepeating = false;
             MediaPlayer.Volume = 0.4f;
             MediaPlayer.MediaStateChanged += OnMediaStateChanged;
@@ -484,7 +486,12 @@ public partial class Game1 : Game
 
         if (MediaPlayer.State == MediaState.Stopped)
         {
-            if (_world.Mode == GameMode.Menu && !_campaignRaid.IsActive)
+            if (_campaignRaid.IsActive && _campaignMusic != null)
+            {
+                MediaPlayer.IsRepeating = true;
+                MediaPlayer.Play(_campaignMusic);
+            }
+            else if (_world.Mode == GameMode.Menu && !_campaignRaid.IsActive)
             {
                 PlayMenuMusic();
             }
@@ -508,6 +515,22 @@ public partial class Game1 : Game
         }
 
         float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+
+        if (_campaignRaid.IsActive && _campaignMusic != null)
+        {
+            if (_currentMusicIndex != -5)
+            {
+                _currentMusicIndex = -5;
+                MediaPlayer.IsRepeating = true;
+                MediaPlayer.Volume = 0f;
+                MediaPlayer.Play(_campaignMusic);
+            }
+            else
+            {
+                MediaPlayer.Volume = MathHelper.Lerp(MediaPlayer.Volume, _musicVolume, dt * 2.5f);
+            }
+            return;
+        }
 
         if (_world.Mode == GameMode.Menu && !_campaignRaid.IsActive)
         {
@@ -535,7 +558,7 @@ public partial class Game1 : Game
             return;
         }
 
-        if (_currentMusicIndex is -2 or -3)
+        if (_currentMusicIndex is -2 or -3 or -4 or -5)
         {
             _currentMusicIndex = -1;
             MediaPlayer.IsRepeating = false;

@@ -28,6 +28,36 @@
 /processor:SongProcessor
 /build:nextgen_nf1.mp3
 
+#begin final_boss.wav
+/importer:WavImporter
+/processor:SongProcessor
+/processorParam:Quality=Best
+/build:final_boss.wav
+
+#begin menu_theme.wav
+/importer:WavImporter
+/processor:SongProcessor
+/processorParam:Quality=Best
+/build:menu_theme.wav
+
+#begin battle_skyraid.wav
+/importer:WavImporter
+/processor:SongProcessor
+/processorParam:Quality=Best
+/build:battle_skyraid.wav
+
+#begin battle_shadow_groove.wav
+/importer:WavImporter
+/processor:SongProcessor
+/processorParam:Quality=Best
+/build:battle_shadow_groove.wav
+
+#begin campaign_raid.wav
+/importer:WavImporter
+/processor:SongProcessor
+/processorParam:Quality=Best
+/build:campaign_raid.wav
+
 #begin fb.mp3
 /importer:Mp3Importer
 /processor:SongProcessor
