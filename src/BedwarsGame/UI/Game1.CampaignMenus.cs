@@ -14,6 +14,7 @@ public partial class Game1 : Game
 {
     private IReadOnlyList<CampaignDialogueLine>? _campaignDialogueLines;
     private int _campaignDialogueIndex;
+    private float _campaignFactionLiftLastTime = -1f;
 
     private void StartCampaignDialogue(IReadOnlyList<CampaignDialogueLine>? lines)
     {
@@ -174,7 +175,11 @@ public partial class Game1 : Game
             new(
                 "打开仓库与装备商店",
                 "查看库存并购买新的护甲、剑、弓、步枪和补给包。",
-                () => OpenMenuPage(MenuPage.CampaignWarehouse)),
+                () =>
+                {
+                    _uiAnim.TriggerModalOpen();
+                    OpenMenuPage(MenuPage.CampaignWarehouse);
+                }),
             new(
                 "进入地图",
                 "从仓库取出当前装备进入地图；撤离成功返还，阵亡后永久损失。",
@@ -348,6 +353,7 @@ public partial class Game1 : Game
         {
             _campaignWarehouseBuyOpen = false;
             MenuAudio.PlayConfirm();
+            _uiAnim.TriggerModalOpen();
             OpenMenuPage(MenuPage.CampaignMerchants);
             return;
         }
@@ -377,6 +383,7 @@ public partial class Game1 : Game
         {
             _campaignWarehouseBuyOpen = false;
             MenuAudio.PlayConfirm();
+            _uiAnim.TriggerModalOpen();
             OpenMenuPage(MenuPage.CampaignMerchants);
             return;
         }
@@ -389,7 +396,7 @@ public partial class Game1 : Game
             {
                 if (clicked && product.Bounds.Contains(mousePosition))
                 {
-                    BuyCampaignStashVariant(product.Slot, product.Variant);
+                    BuyCampaignStashVariant(product.Slot, product.Variant, product.Bounds);
                     return;
                 }
             }
@@ -603,18 +610,26 @@ public partial class Game1 : Game
         return _campaignProgress.GetEquipmentCount(4, choice);
     }
 
-    private void BuyCampaignStashVariant(int slot, int variant)
+    private void BuyCampaignStashVariant(int slot, int variant, Rectangle? itemBounds = null)
     {
         if (_campaignProgress.TryPurchaseStashItem(slot, variant))
         {
             SaveCampaignProgress();
             ShowMenuStatus("已购入 " + CampaignEquipmentVariantName(slot, variant));
             MenuAudio.PlayConfirm();
+            if (itemBounds.HasValue)
+            {
+                _uiAnim.TriggerConfirmPulse(itemBounds.Value);
+            }
         }
         else
         {
             ShowMenuStatus("资源不足，无法购买该装备");
             MenuAudio.PlayBack();
+            if (itemBounds.HasValue)
+            {
+                _uiAnim.TriggerRejectShake(itemBounds.Value);
+            }
         }
     }
 
@@ -858,11 +873,19 @@ public partial class Game1 : Game
             new(
                 "仓库",
                 "管理护甲、三个武器栏位、补给和库存，配置下一次部署装备。",
-                () => OpenMenuPage(MenuPage.CampaignWarehouse)),
+                () =>
+                {
+                    _uiAnim.TriggerModalOpen();
+                    OpenMenuPage(MenuPage.CampaignWarehouse);
+                }),
             new(
                 "商人",
                 "访问当前阵营已解锁的护甲商、武器商、道具商、黑商或供应商。",
-                () => OpenMenuPage(MenuPage.CampaignMerchants)),
+                () =>
+                {
+                    _uiAnim.TriggerModalOpen();
+                    OpenMenuPage(MenuPage.CampaignMerchants);
+                }),
             new(
                 "保险箱：" + (_campaignProgress.InsuranceEnabled ? "开启" : "关闭"),
                 "开启后撤离失败可找回一半战利品，并消耗 1 张保险凭证。",
@@ -900,6 +923,7 @@ public partial class Game1 : Game
         _menuSelection = Math.Clamp(_menuSelection, 0, 2);
 
         Point mousePosition = new(mouse.X, mouse.Y);
+        int clickedFactionIndex = -1;
         for (int i = 0; i < 3; i++)
         {
             if (GetCampaignFactionCardBounds(i).Contains(mousePosition))
@@ -908,11 +932,23 @@ public partial class Game1 : Game
                 if (mouse.LeftButton == ButtonState.Pressed &&
                     _previousMouse.LeftButton == ButtonState.Released)
                 {
-                    SelectCampaignFaction(CampaignFactionAt(i));
-                    return;
+                    clickedFactionIndex = i;
                 }
                 break;
             }
+        }
+
+        float now = _uiAnim.UiTime;
+        float dt = _campaignFactionLiftLastTime < 0f
+            ? 1f / 60f
+            : Math.Clamp(now - _campaignFactionLiftLastTime, 0f, 0.1f);
+        _campaignFactionLiftLastTime = now;
+        _uiAnim.UpdateCardLifts(dt, _menuSelection, 3);
+
+        if (clickedFactionIndex >= 0)
+        {
+            SelectCampaignFaction(CampaignFactionAt(clickedFactionIndex));
+            return;
         }
 
         if (_menuSelection != previous)
@@ -969,6 +1005,7 @@ public partial class Game1 : Game
         if (_corruptedCampaignSaves.ContainsKey(faction))
         {
             _campaignCorruptedSaveModalOpen = true;
+            _uiAnim.TriggerModalOpen();
             MenuAudio.PlayBack();
             OpenMenuPage(MenuPage.CampaignMenu);
             return;
@@ -1056,6 +1093,7 @@ public partial class Game1 : Game
         MenuAudio.PlayConfirm();
         if (openMapSelect)
         {
+            _uiAnim.TriggerModalOpen();
             OpenMenuPage(MenuPage.CampaignMapSelect);
         }
         else
@@ -1311,10 +1349,12 @@ public partial class Game1 : Game
         Point mousePosition = new(mouse.X, mouse.Y);
         bool clicked = mouse.LeftButton == ButtonState.Pressed &&
                        _previousMouse.LeftButton == ButtonState.Released;
+        bool clickedLockedSameTab = false;
         for (int i = 0; i < CampaignMerchantTypes.Length; i++)
         {
             if (clicked && GetCampaignMerchantTabBounds(i).Contains(mousePosition))
             {
+                clickedLockedSameTab = i == _campaignMerchantSelection;
                 _campaignMerchantSelection = i;
                 _campaignMerchantOfferSelection = 0;
                 clicked = false;
@@ -1357,12 +1397,13 @@ public partial class Game1 : Game
                 offers.Count - 1);
             for (int i = 0; i < offers.Count; i++)
             {
-                if (GetCampaignMerchantOfferBounds(i).Contains(mousePosition))
+                Rectangle offerBounds = GetCampaignMerchantOfferBounds(i);
+                if (offerBounds.Contains(mousePosition))
                 {
                     _campaignMerchantOfferSelection = i;
                     if (clicked)
                     {
-                        BuyCampaignMerchantOffer(offers[i]);
+                        BuyCampaignMerchantOffer(offers[i], offerBounds);
                         return;
                     }
                     break;
@@ -1374,13 +1415,18 @@ public partial class Game1 : Game
         {
             MenuAudio.PlayMove();
         }
-        if (!unlocked && clicked)
+        if (!unlocked && (clicked || clickedLockedSameTab || WasPressed(keyboard, Keys.Enter)))
         {
+            _uiAnim.TriggerRejectShake(GetCampaignMerchantTabBounds(_campaignMerchantSelection));
             ShowMenuStatus(requirement);
+            MenuAudio.PlayBack();
+            return;
         }
         if (unlocked && offers.Count > 0 && WasPressed(keyboard, Keys.Enter))
         {
-            BuyCampaignMerchantOffer(offers[_campaignMerchantOfferSelection]);
+            BuyCampaignMerchantOffer(
+                offers[_campaignMerchantOfferSelection],
+                GetCampaignMerchantOfferBounds(_campaignMerchantOfferSelection));
             return;
         }
         if (WasPressed(keyboard, Keys.Escape))
@@ -1390,7 +1436,7 @@ public partial class Game1 : Game
         }
     }
 
-    private void BuyCampaignMerchantOffer(CampaignMerchantOffer offer)
+    private void BuyCampaignMerchantOffer(CampaignMerchantOffer offer, Rectangle offerBounds)
     {
         if (_campaignProgress.TryPurchaseStashItemAtPrice(
                 offer.Group,
@@ -1402,11 +1448,13 @@ public partial class Game1 : Game
             SaveCampaignProgress();
             ShowMenuStatus("已购买 " + offer.Name + "，物品已送入仓库");
             MenuAudio.PlayConfirm();
+            _uiAnim.TriggerConfirmPulse(offerBounds);
         }
         else
         {
             ShowMenuStatus("货币不足，无法购买 " + offer.Name);
             MenuAudio.PlayBack();
+            _uiAnim.TriggerRejectShake(offerBounds);
         }
     }
 
@@ -1458,6 +1506,7 @@ public partial class Game1 : Game
         EnsureActiveCampaignTask();
         CampaignChapter? task = GetActiveCampaignTask();
         _campaignMapSelection = task == null ? 0 : CampaignMapIndex(task.MapStyle);
+        _uiAnim.TriggerModalOpen();
         OpenMenuPage(MenuPage.CampaignMapSelect);
     }
 
@@ -1471,6 +1520,7 @@ public partial class Game1 : Game
 
         EnsureActiveCampaignTask();
         _campaignTaskSelection = Math.Max(0, GetActiveCampaignTaskIndex());
+        _uiAnim.TriggerModalOpen();
         OpenMenuPage(MenuPage.CampaignTasks);
     }
 
@@ -1554,6 +1604,7 @@ public partial class Game1 : Game
             _corruptedCampaignSaves.ContainsKey(_activeCampaignFaction))
         {
             _campaignCorruptedSaveModalOpen = true;
+            _uiAnim.TriggerModalOpen();
             ShowMenuStatus("当前阵营存档已损坏，请先重置新档或返回阵营选择");
             OpenMenuPage(MenuPage.CampaignMenu);
             return;
@@ -1656,11 +1707,13 @@ public partial class Game1 : Game
         _campaignTaskSelection = Math.Max(0, chapterIndex);
         if (phase == CampaignRaidPhase.Extracted && missionCompleted)
         {
+            _uiAnim.TriggerModalOpen();
             OpenMenuPage(MenuPage.CampaignTasks);
             _menuStatus = "任务已完成，可继续选择其他任务";
         }
         else
         {
+            _uiAnim.TriggerModalOpen();
             OpenMenuPage(MenuPage.CampaignMapSelect);
             _menuStatus = phase == CampaignRaidPhase.Extracted
                 ? "已撤离，但任务目标未完成"
@@ -2048,8 +2101,9 @@ public partial class Game1 : Game
             return;
         }
 
-        Rectangle listPanel = new(32, 118, 422, 510);
-        Rectangle detailPanel = new(474, 118, 774, 510);
+        float modalScale = _uiAnim.ModalScale;
+        Rectangle listPanel = UiAnimator.ScaleRectCentered(new Rectangle(32, 118, 422, 510), modalScale);
+        Rectangle detailPanel = UiAnimator.ScaleRectCentered(new Rectangle(474, 118, 774, 510), modalScale);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, listPanel, 0.96f);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, detailPanel, 0.96f);
 
@@ -2261,8 +2315,9 @@ public partial class Game1 : Game
             true,
             true);
 
-        Rectangle mapArea = new(32, 112, 630, 548);
-        Rectangle detail = new(682, 112, 566, 548);
+        float modalScale = _uiAnim.ModalScale;
+        Rectangle mapArea = UiAnimator.ScaleRectCentered(new Rectangle(32, 112, 630, 548), modalScale);
+        Rectangle detail = UiAnimator.ScaleRectCentered(new Rectangle(682, 112, 566, 548), modalScale);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, mapArea, 0.95f);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, detail, 0.96f);
 
@@ -2473,10 +2528,20 @@ public partial class Game1 : Game
             CampaignDefinition? campaign = CampaignRegistry.GetCampaigns()
                 .FirstOrDefault(item => item.Faction == faction);
             CampaignProgress profile = _campaignProfiles[faction];
-            Rectangle card = GetCampaignFactionCardBounds(i);
+            Rectangle baseCard = GetCampaignFactionCardBounds(i);
+            int cardLift = (int)_uiAnim.GetCardLift(i);
+            Rectangle card = new(baseCard.X, baseCard.Y - cardLift, baseCard.Width, baseCard.Height);
             bool selected = i == _menuSelection;
             bool active = faction == _activeCampaignFaction;
             Color color = CampaignFactionSoulAccent(faction);
+            float glowPulse = UiAnimator.Pulse(_uiAnim.UiTime, 2.8f);
+            if (cardLift > 0)
+            {
+                _spriteBatch.Draw(
+                    _pixel,
+                    new Rectangle(baseCard.X + 8, baseCard.Bottom - 4, baseCard.Width - 16, 6 + cardLift / 2),
+                    UiTheme.WithAlpha(UiTheme.VoidBlack, 0.42f * Math.Clamp(cardLift / 8f, 0f, 1f)));
+            }
             _uiSkin.DrawPanel9Slice(
                 _spriteBatch,
                 _pixel,
@@ -2492,18 +2557,20 @@ public partial class Game1 : Game
                 new Rectangle(card.X + 4, card.Y + 4, 4, card.Height - 8),
                 UiTheme.WithAlpha(color, selected ? 0.95f : 0.65f));
 
+            float emblemBob = selected ? MathF.Sin(_uiAnim.UiTime * 2.8f) * 3.5f : 0f;
+            int emblemBobY = (int)MathF.Round(emblemBob);
             Texture2D? emblem = _uiSkin.GetFactionEmblem(faction);
-            Rectangle emblemRect = new(card.Center.X - 78, card.Y + 108, 156, 156);
+            Rectangle emblemRect = new(card.Center.X - 78, card.Y + 108 + emblemBobY, 156, 156);
             if (emblem != null)
             {
                 _spriteBatch.Draw(
                     _glow,
                     emblemRect.Center.ToVector2(),
                     null,
-                    color * (selected ? 0.28f : 0.16f),
+                    color * (selected ? 0.24f + 0.14f * glowPulse : 0.16f),
                     0f,
                     new Vector2(64f),
-                    1.85f,
+                    selected ? 1.85f + 0.12f * glowPulse : 1.85f,
                     SpriteEffects.None,
                     0f);
                 _uiSkin.DrawIconFit(_spriteBatch, emblem, emblemRect, Color.White);
@@ -2511,7 +2578,7 @@ public partial class Game1 : Game
             else
             {
                 DrawCampaignFactionAvatar(
-                    new Vector2(card.Center.X, card.Y + 174),
+                    new Vector2(card.Center.X, card.Y + 174 + emblemBob),
                     faction,
                     color);
             }
@@ -2607,6 +2674,28 @@ public partial class Game1 : Game
                 selected ? UiTheme.TarnishedGold : UiTheme.TextMuted,
                 true,
                 true);
+            if (selected)
+            {
+                float bandAlpha = 0.22f + 0.30f * glowPulse;
+                _spriteBatch.Draw(
+                    _pixel,
+                    new Rectangle(card.X + 8, card.Bottom - 10, card.Width - 16, 6),
+                    UiTheme.WithAlpha(color, bandAlpha * 0.55f));
+                _spriteBatch.Draw(
+                    _pixel,
+                    new Rectangle(card.X + 16, card.Bottom - 5, card.Width - 32, 2),
+                    UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.45f + 0.45f * glowPulse));
+                _spriteBatch.Draw(
+                    _glow,
+                    new Vector2(card.Center.X, card.Bottom - 8),
+                    null,
+                    UiTheme.WithAlpha(color, 0.18f + 0.16f * glowPulse),
+                    0f,
+                    new Vector2(64f),
+                    new Vector2(2.1f, 0.35f),
+                    SpriteEffects.None,
+                    0f);
+            }
         }
 
         _spriteBatch.Draw(
@@ -2753,7 +2842,10 @@ public partial class Game1 : Game
         for (int i = 0; i < CampaignMerchantTypes.Length; i++)
         {
             CampaignMerchantType merchant = CampaignMerchantTypes[i];
-            Rectangle tab = GetCampaignMerchantTabBounds(i);
+            Rectangle baseTab = GetCampaignMerchantTabBounds(i);
+            int tabShakeX = _uiAnim.GetRejectShakeOffsetX(baseTab);
+            float tabRejectFlash = _uiAnim.GetRejectFlashAlpha(baseTab);
+            Rectangle tab = new(baseTab.X + tabShakeX, baseTab.Y, baseTab.Width, baseTab.Height);
             bool selected = i == _campaignMerchantSelection;
             bool unlocked = CampaignMerchantCatalog.IsUnlocked(
                 _activeCampaignFaction,
@@ -2822,9 +2914,10 @@ public partial class Game1 : Game
                 0.66f,
                 UiTheme.TarnishedGold,
                 true);
+            DrawCampaignRejectFlash(tab, tabRejectFlash);
         }
 
-        Rectangle panel = new(386, 112, 860, 520);
+        Rectangle panel = UiAnimator.ScaleRectCentered(new Rectangle(386, 112, 860, 520), _uiAnim.ModalScale);
         CampaignMerchantType selectedMerchant = SelectedCampaignMerchant;
         bool selectedUnlocked = CampaignMerchantCatalog.IsUnlocked(
             _activeCampaignFaction,
@@ -2886,9 +2979,12 @@ public partial class Game1 : Game
             for (int i = 0; i < offers.Count; i++)
             {
                 CampaignMerchantOffer offer = offers[i];
-                Rectangle row = GetCampaignMerchantOfferBounds(i);
+                Rectangle baseRow = GetCampaignMerchantOfferBounds(i);
+                int rejectOffsetX = _uiAnim.GetRejectShakeOffsetX(baseRow);
+                float rejectFlash = _uiAnim.GetRejectFlashAlpha(baseRow);
+                Rectangle row = new(baseRow.X + rejectOffsetX, baseRow.Y, baseRow.Width, baseRow.Height);
                 bool selected = i == _campaignMerchantOfferSelection;
-                bool hovered = row.Contains(Mouse.GetState().Position);
+                bool hovered = baseRow.Contains(Mouse.GetState().Position);
                 int stock = GetCampaignStashItemCount(offer.Group, offer.Variant);
                 _uiSkin.DrawPanel9Slice(
                     _spriteBatch,
@@ -2940,7 +3036,9 @@ public partial class Game1 : Game
                         : UiTheme.TarnishedGold,
                     true,
                     true);
+                DrawCampaignRejectFlash(row, rejectFlash);
             }
+            DrawCampaignConfirmPulse();
             if (offers.Count == 0)
             {
                 _font.Draw(
@@ -3084,8 +3182,9 @@ public partial class Game1 : Game
             UiTheme.SoulCyan,
             _uiSkin.GetResourceIcon(ResourceKind.Diamond));
 
-        Rectangle equipmentPanel = new(24, 100, 590, 532);
-        Rectangle stashPanel = new(628, 92, 628, 540);
+        float modalScale = _uiAnim.ModalScale;
+        Rectangle equipmentPanel = UiAnimator.ScaleRectCentered(new Rectangle(24, 100, 590, 532), modalScale);
+        Rectangle stashPanel = UiAnimator.ScaleRectCentered(new Rectangle(628, 92, 628, 540), modalScale);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, equipmentPanel, 0.96f);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, stashPanel, 0.96f);
         _spriteBatch.Draw(
@@ -3173,6 +3272,49 @@ public partial class Game1 : Game
                         ? UiTheme.SoulCyan
                         : UiTheme.CrimsonBlood,
                 true);
+
+            if (isDragTarget)
+            {
+                float dragPulse = UiAnimator.Pulse(_uiAnim.UiTime, 4.6f);
+                bool isHoveredTarget = hovered;
+                Color guideColor = isHoveredTarget ? UiTheme.TarnishedGold : UiTheme.SoulCyan;
+                float fillAlpha = isHoveredTarget
+                    ? 0.16f + 0.10f * dragPulse
+                    : 0.06f + 0.07f * dragPulse;
+                _spriteBatch.Draw(_pixel, bounds, UiTheme.WithAlpha(guideColor, fillAlpha));
+
+                float borderAlpha = isHoveredTarget
+                    ? 0.80f + 0.20f * dragPulse
+                    : 0.42f + 0.42f * dragPulse;
+                Color borderColor = UiTheme.WithAlpha(guideColor, borderAlpha);
+                int borderThick = isHoveredTarget ? 2 : 1;
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, bounds.Width, borderThick), borderColor);
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Bottom - borderThick, bounds.Width, borderThick), borderColor);
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, borderThick, bounds.Height), borderColor);
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.Right - borderThick, bounds.Y, borderThick, bounds.Height), borderColor);
+
+                int cornerLen = isHoveredTarget ? 12 : 9;
+                int cornerThick = 2;
+                Color cornerColor = UiTheme.WithAlpha(
+                    isHoveredTarget ? UiTheme.BoneWhite : UiTheme.TarnishedGold,
+                    isHoveredTarget ? 0.95f : 0.55f + 0.35f * dragPulse);
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, cornerLen, cornerThick), cornerColor);
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, cornerThick, cornerLen), cornerColor);
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.Right - cornerLen, bounds.Y, cornerLen, cornerThick), cornerColor);
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.Right - cornerThick, bounds.Y, cornerThick, cornerLen), cornerColor);
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Bottom - cornerThick, cornerLen, cornerThick), cornerColor);
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Bottom - cornerLen, cornerThick, cornerLen), cornerColor);
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.Right - cornerLen, bounds.Bottom - cornerThick, cornerLen, cornerThick), cornerColor);
+                _spriteBatch.Draw(_pixel, new Rectangle(bounds.Right - cornerThick, bounds.Bottom - cornerLen, cornerThick, cornerLen), cornerColor);
+
+                DrawTextRightAligned(
+                    isHoveredTarget ? "松手装备" : "可放入",
+                    bounds.Right - 14,
+                    bounds.Y + 34,
+                    0.62f,
+                    UiTheme.WithAlpha(guideColor, isHoveredTarget ? 1f : 0.72f + 0.25f * dragPulse),
+                    true);
+            }
         }
 
         string[] filterNames = { "全部", "护甲", "武器", "补给" };
@@ -3256,11 +3398,16 @@ public partial class Game1 : Game
             _campaignWarehouseDragVariant >= 0)
         {
             MouseState mouse = Mouse.GetState();
-            Rectangle ghost = new(mouse.X - 38, mouse.Y - 34, 76, 68);
+            Rectangle ghostRect = new(mouse.X - 38, mouse.Y - 34, 76, 68);
+            Rectangle ghost = UiAnimator.ScaleRectCentered(ghostRect, 1.08f);
             Texture2D? ghostIcon = GetCampaignStashItemIcon(
                 _campaignWarehouseDragSlot,
                 _campaignWarehouseDragVariant);
-            _uiSkin.DrawSlot(_spriteBatch, _pixel, ghost, UiSlotStyle.Selected, ghostIcon, 0.95f, 10);
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(ghost.X + 4, ghost.Y + 6, ghost.Width, ghost.Height),
+                UiTheme.WithAlpha(UiTheme.VoidBlack, 0.45f));
+            _uiSkin.DrawSlot(_spriteBatch, _pixel, ghost, UiSlotStyle.Selected, ghostIcon, 0.96f, 10);
             _spriteBatch.Draw(
                 _pixel,
                 new Rectangle(ghost.X + 3, ghost.Bottom - 20, ghost.Width - 6, 17),
@@ -3423,7 +3570,7 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(0, 0, ScreenWidth, ScreenHeight),
             UiTheme.WithAlpha(UiTheme.VoidBlack, 0.78f));
-        Rectangle panel = new(170, 56, 940, 594);
+        Rectangle panel = UiAnimator.ScaleRectCentered(new Rectangle(170, 56, 940, 594), _uiAnim.ModalScale);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f);
         _font.Draw(
             _spriteBatch,
@@ -3445,8 +3592,11 @@ public partial class Game1 : Game
         AssignCampaignProductBounds(products);
         foreach (CampaignStashItemView product in products)
         {
-            Rectangle bounds = product.Bounds;
-            bool hovered = bounds.Contains(Mouse.GetState().Position);
+            Rectangle baseBounds = product.Bounds;
+            int rejectOffsetX = _uiAnim.GetRejectShakeOffsetX(baseBounds);
+            float rejectFlash = _uiAnim.GetRejectFlashAlpha(baseBounds);
+            Rectangle bounds = new(baseBounds.X + rejectOffsetX, baseBounds.Y, baseBounds.Width, baseBounds.Height);
+            bool hovered = baseBounds.Contains(Mouse.GetState().Position);
             _uiSkin.DrawPanel9Slice(
                 _spriteBatch,
                 _pixel,
@@ -3497,7 +3647,47 @@ public partial class Game1 : Game
                 UiTheme.TarnishedGold,
                 true,
                 true);
+            DrawCampaignRejectFlash(bounds, rejectFlash);
         }
+        DrawCampaignConfirmPulse();
+    }
+
+    private void DrawCampaignRejectFlash(Rectangle bounds, float rejectFlash)
+    {
+        if (rejectFlash <= 0.01f)
+        {
+            return;
+        }
+
+        _spriteBatch.Draw(
+            _pixel,
+            bounds,
+            UiTheme.WithAlpha(UiTheme.CrimsonBlood, rejectFlash * 0.36f));
+        Color flashBorder = UiTheme.WithAlpha(UiTheme.CrimsonBlood, rejectFlash * 0.9f);
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, bounds.Width, 2), flashBorder);
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Bottom - 2, bounds.Width, 2), flashBorder);
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, 2, bounds.Height), flashBorder);
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.Right - 2, bounds.Y, 2, bounds.Height), flashBorder);
+    }
+
+    private void DrawCampaignConfirmPulse()
+    {
+        float pulseAlpha = _uiAnim.ConfirmPulseAlpha;
+        Rectangle pulseRect = _uiAnim.ConfirmPulseBounds;
+        if (pulseAlpha <= 0.01f || pulseRect.Width <= 0 || pulseRect.Height <= 0)
+        {
+            return;
+        }
+
+        _spriteBatch.Draw(
+            _pixel,
+            pulseRect,
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, pulseAlpha * 0.24f));
+        Color pulseBorder = UiTheme.WithAlpha(UiTheme.TarnishedGold, pulseAlpha * 0.9f);
+        _spriteBatch.Draw(_pixel, new Rectangle(pulseRect.X, pulseRect.Y, pulseRect.Width, 2), pulseBorder);
+        _spriteBatch.Draw(_pixel, new Rectangle(pulseRect.X, pulseRect.Bottom - 2, pulseRect.Width, 2), pulseBorder);
+        _spriteBatch.Draw(_pixel, new Rectangle(pulseRect.X, pulseRect.Y, 2, pulseRect.Height), pulseBorder);
+        _spriteBatch.Draw(_pixel, new Rectangle(pulseRect.Right - 2, pulseRect.Y, 2, pulseRect.Height), pulseBorder);
     }
 
     private static void AssignCampaignProductBounds(
@@ -3539,8 +3729,13 @@ public partial class Game1 : Game
             return false;
         }
 
+        bool wasOpen = _campaignCorruptedSaveModalOpen;
         bool corrupted = _corruptedCampaignSaves.ContainsKey(_activeCampaignFaction);
         _campaignCorruptedSaveModalOpen = corrupted;
+        if (corrupted && !wasOpen)
+        {
+            _uiAnim.TriggerModalOpen();
+        }
         return corrupted;
     }
 
@@ -3634,7 +3829,7 @@ public partial class Game1 : Game
             new Rectangle(0, 0, ScreenWidth, ScreenHeight),
             UiTheme.WithAlpha(UiTheme.VoidBlack, 0.86f));
 
-        Rectangle panel = GetCorruptedSavePanelBounds();
+        Rectangle panel = UiAnimator.ScaleRectCentered(GetCorruptedSavePanelBounds(), _uiAnim.ModalScale);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f);
         _spriteBatch.Draw(
             _pixel,

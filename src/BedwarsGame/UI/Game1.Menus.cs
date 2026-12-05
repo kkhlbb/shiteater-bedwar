@@ -12,6 +12,11 @@ namespace BedwarsGame;
 
 public partial class Game1 : Game
 {
+    private TeamColor _selectedPlayerTeam = TeamColor.Red;
+    private MenuPage _lastCursorMenuPage = MenuPage.Root;
+    private PausePage _lastCursorPausePage = PausePage.Root;
+    private bool _pauseCursorInitialized;
+
     private void UpdateMainMenu(GameTime gameTime, KeyboardState keyboard, MouseState mouse)
     {
         float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
@@ -30,6 +35,11 @@ public partial class Game1 : Game
             _menuBackgroundParallax,
             targetParallax,
             MathHelper.Clamp(dt * 5f, 0f, 1f));
+        if (_menuPage == MenuPage.ModelSelect)
+        {
+            UpdateModelSelect(gameTime, keyboard, mouse);
+            return;
+        }
         if (_menuPage == MenuPage.CampaignWarehouse)
         {
             UpdateCampaignWarehouse(keyboard, mouse);
@@ -134,6 +144,10 @@ public partial class Game1 : Game
             MenuAudio.PlayMove();
         }
 
+        bool snapMenuCursor = _menuPage != _lastCursorMenuPage;
+        _lastCursorMenuPage = _menuPage;
+        _uiAnim.UpdateSelectionCursor(dt, GetMenuItemBounds(_menuSelection), snapMenuCursor);
+
         bool campaignQuickActivated =
             _menuPage == MenuPage.Root &&
             (WasPressed(keyboard, Keys.C) ||
@@ -142,6 +156,7 @@ public partial class Game1 : Game
               _previousMouse.LeftButton == ButtonState.Released));
         if (campaignQuickActivated)
         {
+            _uiAnim.TriggerConfirmPulse(campaignQuickButton);
             MenuAudio.PlayConfirm();
             OpenMenuPage(MenuPage.CampaignFactionSelect);
             return;
@@ -179,6 +194,7 @@ public partial class Game1 : Game
 
         if (WasPressed(keyboard, Keys.Enter) || mouseActivated)
         {
+            _uiAnim.TriggerConfirmPulse(GetMenuItemBounds(_menuSelection));
             MenuAudio.PlayConfirm();
             items[_menuSelection].Activate();
             return;
@@ -237,10 +253,10 @@ public partial class Game1 : Game
             },
             MenuPage.TeamSelect => new List<MenuItem>
             {
-                new("加入红队", "红队基地位于左上角，队伍颜色鲜明，适合快速辨认。", () => StartMatch(TeamColor.Red)),
-                new("加入蓝队", "蓝队基地位于右上角，适合从右侧发起进攻。", () => StartMatch(TeamColor.Blue)),
-                new("加入绿队", "绿队基地位于左下角，适合控制中岛南部入口。", () => StartMatch(TeamColor.Green)),
-                new("加入黄队", "黄队基地位于右下角，适合快速争夺中央资源。", () => StartMatch(TeamColor.Yellow)),
+                new("加入红队", "红队基地位于左上角，队伍颜色鲜明，适合快速辨认。", () => SelectTeam(TeamColor.Red)),
+                new("加入蓝队", "蓝队基地位于右上角，适合从右侧发起进攻。", () => SelectTeam(TeamColor.Blue)),
+                new("加入绿队", "绿队基地位于左下角，适合控制中岛南部入口。", () => SelectTeam(TeamColor.Green)),
+                new("加入黄队", "黄队基地位于右下角，适合快速争夺中央资源。", () => SelectTeam(TeamColor.Yellow)),
                 new("返回难度选择", "重新选择游戏难度。", () => OpenMenuPage(MenuPage.DifficultySelect))
             },
             MenuPage.CampaignFactionSelect => new List<MenuItem>
@@ -352,6 +368,11 @@ public partial class Game1 : Game
             MenuAudio.PlayMove();
         }
 
+        bool snapPauseCursor = !_pauseCursorInitialized || _pausePage != _lastCursorPausePage;
+        _pauseCursorInitialized = true;
+        _lastCursorPausePage = _pausePage;
+        _uiAnim.UpdateSelectionCursor(dt, GetPauseItemBounds(_pausePage, _pauseSelection), snapPauseCursor);
+
         if (_pausePage == PausePage.Settings &&
             UpdateSettingsInputs(keyboard, mouse, _pauseSelection, true))
         {
@@ -365,9 +386,11 @@ public partial class Game1 : Game
             {
                 _pausePage = PausePage.Root;
                 _pauseSelection = 0;
+                _uiAnim.TriggerModalOpen();
             }
             else
             {
+                _pauseCursorInitialized = false;
                 _world.Ui = UiMode.None;
             }
             return;
@@ -388,6 +411,7 @@ public partial class Game1 : Game
                               _previousMouse.LeftButton == ButtonState.Released;
         if (WasPressed(keyboard, Keys.Enter) || mouseActivated)
         {
+            _uiAnim.TriggerConfirmPulse(GetPauseItemBounds(_pausePage, _pauseSelection));
             MenuAudio.PlayConfirm();
             items[_pauseSelection].Activate();
         }
@@ -408,17 +432,23 @@ public partial class Game1 : Game
                 {
                     _pausePage = PausePage.Root;
                     _pauseSelection = 0;
+                    _uiAnim.TriggerModalOpen();
                 })
             };
         }
 
         return new List<MenuItem>
         {
-            new("继续游戏", string.Empty, () => _world.Ui = UiMode.None),
+            new("继续游戏", string.Empty, () =>
+            {
+                _pauseCursorInitialized = false;
+                _world.Ui = UiMode.None;
+            }),
             new("设置", string.Empty, () =>
             {
                 _pausePage = PausePage.Settings;
                 _pauseSelection = 0;
+                _uiAnim.TriggerModalOpen();
             }),
             new("重新开始", string.Empty, RestartCurrentMatch),
             new("返回主菜单", string.Empty, ReturnToMainMenu),
@@ -440,7 +470,11 @@ public partial class Game1 : Game
             _world.SelectedPlayerTeam,
             _playerName,
             _world.SelectedMapStyle,
-            difficulty: _difficulty);
+            difficulty: _difficulty,
+            playerModel: _selectedPlayerModel);
+        _uiAnim.ResetResources(_world.Controlled.Iron, _world.Controlled.Gold, _world.Controlled.Diamond);
+        _uiAnim.ResetBedwarsHp(1f);
+        _pauseCursorInitialized = false;
         _spectatorPromptHidden = false;
         _freeCamera = false;
     }
@@ -450,9 +484,15 @@ public partial class Game1 : Game
         bool enteringRoot = page == MenuPage.Root && _menuPage != MenuPage.Root;
         _menuPage = page;
         _uiAnim.TriggerPageTransition();
+        _uiAnim.TriggerModalOpen();
         _menuSelection = 0;
         _menuStatus = string.Empty;
         _menuStatusTimer = 0f;
+        if (page == MenuPage.ModelSelect)
+        {
+            _menuSelection = Math.Clamp((int)_selectedPlayerModel, 0, PlayerModelInfo.All.Length - 1);
+            _uiAnim.UpdateCardLifts(0.1f, _menuSelection, PlayerModelInfo.All.Length);
+        }
         if (page == MenuPage.CampaignWarehouse)
         {
             _campaignWarehouseBuyOpen = false;
@@ -482,6 +522,130 @@ public partial class Game1 : Game
         }
     }
 
+    private void SelectTeam(TeamColor team)
+    {
+        _selectedPlayerTeam = team;
+        OpenMenuPage(MenuPage.ModelSelect);
+    }
+
+    private void ConfirmModelSelectAndStartMatch()
+    {
+        if (_uiAnim.IsSceneTransitionActive)
+        {
+            return;
+        }
+
+        TeamColor chosenTeam = _selectedPlayerTeam;
+        PlayerModelKind chosenModel = _selectedPlayerModel;
+        MenuAudio.PlayConfirm();
+        _uiAnim.TriggerSceneTransition(() =>
+        {
+            _selectedPlayerModel = chosenModel;
+            StartMatch(chosenTeam);
+        });
+    }
+
+    private void UpdateModelSelect(GameTime gameTime, KeyboardState keyboard, MouseState mouse)
+    {
+        float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        int count = PlayerModelInfo.All.Length;
+        if (count <= 0)
+        {
+            return;
+        }
+
+        _menuSelection = Math.Clamp(_menuSelection, 0, count - 1);
+        int previousSelection = _menuSelection;
+        bool keyboardChanged = false;
+
+        if (WasPressed(keyboard, Keys.A) || WasPressed(keyboard, Keys.Left))
+        {
+            _menuSelection = (_menuSelection - 1 + count) % count;
+            keyboardChanged = true;
+        }
+        else if (WasPressed(keyboard, Keys.D) || WasPressed(keyboard, Keys.Right))
+        {
+            _menuSelection = (_menuSelection + 1) % count;
+            keyboardChanged = true;
+        }
+
+        Point mousePosition = new(mouse.X, mouse.Y);
+        bool mouseMoved = mouse.X != _previousMouse.X || mouse.Y != _previousMouse.Y;
+        int hoveredCard = -1;
+        for (int i = 0; i < count; i++)
+        {
+            int lift = (int)MathF.Round(_uiAnim.GetCardLift(i));
+            Rectangle hitRect = GetModelSelectCardBounds(i, lift);
+            if (hitRect.Contains(mousePosition))
+            {
+                hoveredCard = i;
+                break;
+            }
+        }
+
+        if (hoveredCard >= 0 && !keyboardChanged && mouseMoved)
+        {
+            _menuSelection = hoveredCard;
+        }
+
+        _selectedPlayerModel = PlayerModelInfo.All[_menuSelection];
+        _uiAnim.UpdateCardLifts(dt, _menuSelection, count);
+
+        if (_menuSelection != previousSelection)
+        {
+            MenuAudio.PlayMove();
+        }
+
+        Rectangle confirmButton = GetModelSelectConfirmButtonBounds();
+        Rectangle backButton = GetModelSelectBackButtonBounds();
+
+        if (WasLeftMousePressed(mouse))
+        {
+            if (confirmButton.Contains(mousePosition))
+            {
+                _uiAnim.TriggerConfirmPulse(confirmButton);
+                ConfirmModelSelectAndStartMatch();
+                return;
+            }
+
+            if (backButton.Contains(mousePosition))
+            {
+                MenuAudio.PlayBack();
+                OpenMenuPage(MenuPage.TeamSelect);
+                return;
+            }
+
+            if (hoveredCard >= 0)
+            {
+                if (hoveredCard == previousSelection)
+                {
+                    int lift = (int)MathF.Round(_uiAnim.GetCardLift(hoveredCard));
+                    _uiAnim.TriggerConfirmPulse(GetModelSelectCardBounds(hoveredCard, lift));
+                    ConfirmModelSelectAndStartMatch();
+                    return;
+                }
+
+                _menuSelection = hoveredCard;
+                _selectedPlayerModel = PlayerModelInfo.All[_menuSelection];
+                MenuAudio.PlayMove();
+                return;
+            }
+        }
+
+        if (WasPressed(keyboard, Keys.Enter))
+        {
+            _uiAnim.TriggerConfirmPulse(confirmButton);
+            ConfirmModelSelectAndStartMatch();
+            return;
+        }
+
+        if (WasPressed(keyboard, Keys.Escape))
+        {
+            MenuAudio.PlayBack();
+            OpenMenuPage(MenuPage.TeamSelect);
+        }
+    }
+
     private void StartMatch(TeamColor team)
     {
         FinishPlayerNameEditing();
@@ -490,7 +654,11 @@ public partial class Game1 : Game
             team,
             _playerName,
             _selectedMapStyle,
-            difficulty: _difficulty);
+            difficulty: _difficulty,
+            playerModel: _selectedPlayerModel);
+        _uiAnim.ResetResources(_world.Controlled.Iron, _world.Controlled.Gold, _world.Controlled.Diamond);
+        _uiAnim.ResetBedwarsHp(1f);
+        _pauseCursorInitialized = false;
         _spectatorPromptHidden = false;
         _freeCamera = false;
         ApplyMusicVolume();
@@ -1002,7 +1170,7 @@ public partial class Game1 : Game
     private void DrawPauseMenu()
     {
         _spriteBatch.Draw(_pixel, new Rectangle(0, 0, ScreenWidth, ScreenHeight), UiTheme.WithAlpha(UiTheme.VoidBlack, 0.78f));
-        Rectangle panel = new(390, 60, 500, 620);
+        Rectangle panel = UiAnimator.ScaleRectCentered(new Rectangle(390, 60, 500, 620), _uiAnim.ModalScale);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.96f);
         _spriteBatch.Draw(
             _pixel,
@@ -1074,6 +1242,16 @@ public partial class Game1 : Game
             _font.Draw(_spriteBatch, items[i].Label, new Vector2(bounds.Center.X, bounds.Center.Y), selected ? 1.35f : 1.2f, selected ? UiTheme.BoneWhite : UiTheme.TextMuted, true, true);
         }
 
+        Color pauseCursorAccent = _pausePage == PausePage.Settings
+            ? _pauseSelection switch
+            {
+                0 => UiTheme.Green,
+                1 => UiTheme.SoulCyan,
+                _ => UiTheme.TarnishedGold
+            }
+            : GetMenuAccent(_pauseSelection);
+        DrawSlidingSelectionCursor(pauseCursorAccent, 0.96f);
+
         string footer = _pausePage == PausePage.Root
             ? "W / S 选择   回车确认   ESC 继续游戏"
             : "W / S 选择   A / D 调整   ESC 返回";
@@ -1084,6 +1262,8 @@ public partial class Game1 : Game
             float alpha = MathHelper.Clamp(_pauseStatusTimer, 0f, 1f);
             _font.Draw(_spriteBatch, _pauseStatus, new Vector2(panel.Center.X, panel.Bottom - 14), 0.9f, UiTheme.WithAlpha(UiTheme.SoulCyan, alpha), true, true);
         }
+
+        DrawConfirmPulseOverlay();
     }
 
     private void DrawLanLobby()
@@ -1099,8 +1279,8 @@ public partial class Game1 : Game
             true,
             true);
 
-        Rectangle controlsPanel = new(150, 126, 520, 526);
-        Rectangle playersPanel = new(700, 126, 430, 526);
+        Rectangle controlsPanel = UiAnimator.ScaleRectCentered(new Rectangle(150, 126, 520, 526), _uiAnim.ModalScale);
+        Rectangle playersPanel = UiAnimator.ScaleRectCentered(new Rectangle(700, 126, 430, 526), _uiAnim.ModalScale);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, controlsPanel, 0.96f);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, playersPanel, 0.96f);
         _spriteBatch.Draw(
@@ -1111,6 +1291,45 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(playersPanel.X + 18, playersPanel.Y + 10, playersPanel.Width - 36, 2),
             UiTheme.WithAlpha(UiTheme.SoulCyan, 0.6f));
+
+        // Personal character model preview strip inside controlsPanel
+        Rectangle localPreviewBox = new(controlsPanel.X + 24, controlsPanel.Y + 22, controlsPanel.Width - 48, 66);
+        Color localTeamColor = TeamPalette.Color(_localLobbyTeam);
+        _spriteBatch.Draw(_pixel, localPreviewBox, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.72f));
+        DrawMenuRectBorder(localPreviewBox, UiTheme.WithAlpha(localTeamColor, 0.65f), 1);
+
+        int localBobY = (int)MathF.Round(MathF.Sin(_uiAnim.UiTime * 3.6f) * 2.2f);
+        Rectangle localSpriteBox = new(localPreviewBox.X + 10, localPreviewBox.Y + 7 + localBobY, 52, 52);
+        _spriteBatch.Draw(
+            _glow,
+            new Rectangle(localSpriteBox.X - 6, localSpriteBox.Y - 6, localSpriteBox.Width + 12, localSpriteBox.Height + 12),
+            UiTheme.WithAlpha(localTeamColor, 0.34f));
+        Texture2D? localModelSprite = _uiSkin.GetPlayerModelSprite(_selectedPlayerModel);
+        if (localModelSprite != null)
+        {
+            _uiSkin.DrawIconFit(_spriteBatch, localModelSprite, localSpriteBox, Color.White);
+        }
+        else
+        {
+            _spriteBatch.Draw(_pixel, localSpriteBox, UiTheme.WithAlpha(localTeamColor, 0.5f));
+        }
+
+        _font.Draw(
+            _spriteBatch,
+            _playerName + " · " + PlayerModelInfo.Name(_selectedPlayerModel),
+            new Vector2(localPreviewBox.X + 74, localPreviewBox.Y + 12),
+            1.05f,
+            UiTheme.BoneWhite,
+            false,
+            true);
+        _font.Draw(
+            _spriteBatch,
+            PlayerModelInfo.Title(_selectedPlayerModel) + "  |  [Q/E] 切换角色模型",
+            new Vector2(localPreviewBox.X + 74, localPreviewBox.Y + 39),
+            0.78f,
+            UiTheme.TarnishedGold,
+            false,
+            true);
 
         List<MenuItem> items = GetLobbyItems();
         for (int i = 0; i < items.Count; i++)
@@ -1135,24 +1354,57 @@ public partial class Game1 : Game
             TeamColor team = TeamPalette.All[i];
             List<LobbyPlayerMessage> humans = _lobbyPlayers.Values.Where(player => player.Team == team).ToList();
             int aiCount = Math.Max(0, 4 - humans.Count);
-            int y = playersPanel.Y + 74 + i * 108;
+            int y = playersPanel.Y + 72 + i * 108;
             Color color = TeamPalette.Color(team);
             _font.Draw(_spriteBatch, TeamPalette.Name(team), new Vector2(playersPanel.X + 22, y), 1.15f, color, false, true);
             _font.Draw(_spriteBatch, "AI " + aiCount + " 人", new Vector2(playersPanel.Right - 22, y), 0.95f, aiCount > 0 ? UiTheme.TextMuted : UiTheme.SoulCyan, true, true);
 
-            string names = humans.Count == 0
-                ? "暂无玩家"
-                : string.Join("  ", humans.Take(2).Select(player => player.Name.Length > 8 ? player.Name[..8] : player.Name));
-            if (humans.Count > 2)
+            if (humans.Count == 0)
             {
-                names += "  +" + (humans.Count - 2);
+                _font.Draw(_spriteBatch, "暂无玩家", new Vector2(playersPanel.X + 22, y + 34), 0.85f, UiTheme.TextMuted, false, true);
             }
-            _font.Draw(_spriteBatch, names, new Vector2(playersPanel.X + 22, y + 30), 0.85f, UiTheme.BoneWhite, false, true);
+            else
+            {
+                int shown = Math.Min(2, humans.Count);
+                for (int h = 0; h < shown; h++)
+                {
+                    LobbyPlayerMessage p = humans[h];
+                    int rowY = y + 28 + h * 34;
+                    Rectangle iconRect = new(playersPanel.X + 22, rowY, 28, 28);
+                    _spriteBatch.Draw(_pixel, iconRect, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.72f));
+                    DrawMenuRectBorder(iconRect, UiTheme.WithAlpha(color, 0.55f), 1);
+                    Texture2D? sprite = _uiSkin.GetPlayerModelSprite(p.Model);
+                    if (sprite != null)
+                    {
+                        _uiSkin.DrawIconFit(_spriteBatch, sprite, new Rectangle(iconRect.X + 2, iconRect.Y + 2, iconRect.Width - 4, iconRect.Height - 4), Color.White);
+                    }
+                    string shortName = p.Name.Length > 8 ? p.Name[..8] : p.Name;
+                    _font.Draw(
+                        _spriteBatch,
+                        shortName + " · " + PlayerModelInfo.Name(p.Model),
+                        new Vector2(iconRect.Right + 10, rowY + 6),
+                        0.82f,
+                        UiTheme.BoneWhite,
+                        false,
+                        true);
+                }
+
+                if (humans.Count > 2)
+                {
+                    DrawTextRightAligned(
+                        "+" + (humans.Count - 2),
+                        playersPanel.Right - 22,
+                        y + 34,
+                        0.82f,
+                        UiTheme.TarnishedGold,
+                        true);
+                }
+            }
         }
 
         string footer = _lanHost
-            ? "W/S 选择   A/D 修改   Enter 确认   ESC 返回"
-            : "W/S 选择   A/D 更换队伍   ESC 返回";
+            ? "W/S 选择   A/D 修改   [Q/E] 切换角色模型   Enter 确认   ESC 返回"
+            : "W/S 选择   A/D 更换队伍   [Q/E] 切换角色模型   ESC 返回";
         _font.Draw(_spriteBatch, footer, new Vector2(ScreenWidth / 2f, 676f), 0.9f, UiTheme.TextMuted, true, true);
     }
 
@@ -1205,7 +1457,8 @@ public partial class Game1 : Game
         float coverScale = Math.Max(
             ScreenWidth / (float)texture.Width,
             ScreenHeight / (float)texture.Height);
-        float scale = coverScale * (1.075f + MathF.Sin(_menuAnimationTime * 0.16f) * 0.01f);
+        float kenBurns = 1.00f + 0.02f * (1f + MathF.Sin(_uiAnim.UiTime * 0.35f));
+        float scale = coverScale * 1.05f * kenBurns;
         int width = (int)Math.Ceiling(texture.Width * scale);
         int height = (int)Math.Ceiling(texture.Height * scale);
         float driftX = MathF.Sin(_menuAnimationTime * 0.10f) * 14f;
@@ -1266,6 +1519,12 @@ public partial class Game1 : Game
             return;
         }
 
+        if (_menuPage == MenuPage.ModelSelect)
+        {
+            DrawModelSelect();
+            return;
+        }
+
         if (_menuPage == MenuPage.CampaignWarehouse)
         {
             DrawCampaignWarehouse();
@@ -1296,9 +1555,14 @@ public partial class Game1 : Game
             return;
         }
 
+        float titleGlow = UiAnimator.Pulse(_uiAnim.UiTime, 1.8f);
+        _spriteBatch.Draw(
+            _glow,
+            new Rectangle(30, 52, 280, 96),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.08f + 0.08f * titleGlow));
         _font.Draw(_spriteBatch, "nextgenbedwars", new Vector2(64, 46), 1.05f, UiTheme.SoulCyan, false, true);
         _font.Draw(_spriteBatch, "次世起床", new Vector2(60, 76), 3.9f, UiTheme.BoneWhite, false, true);
-        _font.Draw(_spriteBatch, "信标与间谍", new Vector2(66, 142), 1.45f, UiTheme.TarnishedGold, false, true);
+        _font.Draw(_spriteBatch, "信标与间谍", new Vector2(66, 142), 1.45f, UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.82f + 0.18f * titleGlow), false, true);
         _font.Draw(
             _spriteBatch,
             "主菜单",
@@ -1308,8 +1572,13 @@ public partial class Game1 : Game
             true,
             true);
 
-        Rectangle menuPanel = new(64, 184, 550, 440);
-        Rectangle detailPanel = new(640, 184, 576, 440);
+        bool useModalScale = _menuPage is MenuPage.Settings or MenuPage.Help;
+        Rectangle menuPanel = useModalScale
+            ? UiAnimator.ScaleRectCentered(new Rectangle(64, 184, 550, 440), _uiAnim.ModalScale)
+            : new Rectangle(64, 184, 550, 440);
+        Rectangle detailPanel = useModalScale
+            ? UiAnimator.ScaleRectCentered(new Rectangle(640, 184, 576, 440), _uiAnim.ModalScale)
+            : new Rectangle(640, 184, 576, 440);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, menuPanel, 0.96f);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, detailPanel, 0.96f);
         _spriteBatch.Draw(
@@ -1378,6 +1647,8 @@ public partial class Game1 : Game
                     _font.Draw(_spriteBatch, ">", new Vector2(itemBounds.Right - 26, itemBounds.Y + 10), 1.35f, accent, false, true);
                 }
             }
+
+            DrawSlidingSelectionCursor(GetMenuAccent(_menuSelection), 0.96f);
 
             MenuItem active = items[_menuSelection];
             Color activeAccent = GetMenuAccent(_menuSelection);
@@ -1517,6 +1788,8 @@ public partial class Game1 : Game
             _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, new Rectangle(310, 670, 660, 40), 0.94f * alpha);
             _font.Draw(_spriteBatch, _menuStatus, new Vector2(ScreenWidth / 2f, 690f), 1.05f, UiTheme.WithAlpha(UiTheme.SoulCyan, alpha), true, true);
         }
+
+        DrawConfirmPulseOverlay();
     }
 
     private void DrawBetaNoticeBanner(Rectangle bounds)
@@ -1588,12 +1861,17 @@ public partial class Game1 : Game
 
     private void DrawRootMainMenu()
     {
+        float titleBreath = UiAnimator.Pulse(_uiAnim.UiTime, 1.8f);
+        _spriteBatch.Draw(
+            _glow,
+            new Rectangle(ScreenWidth / 2 - 220, 56, 440, 118),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.08f + 0.10f * titleBreath));
         _font.Draw(
             _spriteBatch,
             "nextgenbedwars",
             new Vector2(ScreenWidth / 2f, 58f),
             1.05f,
-            UiTheme.SoulCyan,
+            UiTheme.WithAlpha(UiTheme.SoulCyan, 0.84f + 0.16f * titleBreath),
             true,
             true);
         _font.Draw(
@@ -1604,16 +1882,21 @@ public partial class Game1 : Game
             UiTheme.BoneWhite,
             true,
             true);
+        int ruleW = 360 + (int)MathF.Round(titleBreath * 20f);
         _spriteBatch.Draw(
             _pixel,
-            new Rectangle(ScreenWidth / 2 - 180, 148, 360, 2),
-            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.58f));
+            new Rectangle(ScreenWidth / 2 - ruleW / 2, 148, ruleW, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.46f + 0.36f * titleBreath));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(ScreenWidth / 2 - 72, 148, 144, 1),
+            UiTheme.WithAlpha(UiTheme.BoneWhite, 0.24f + 0.34f * titleBreath));
         _font.Draw(
             _spriteBatch,
             "信标与间谍",
             new Vector2(ScreenWidth / 2f, 174f),
             1.15f,
-            UiTheme.TarnishedGold,
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.80f + 0.20f * titleBreath),
             true,
             true);
 
@@ -1649,6 +1932,11 @@ public partial class Game1 : Game
                 selected ? UiTheme.BoneWhite : UiTheme.TextMuted,
                 true,
                 true);
+        }
+
+        if (items.Count > 0)
+        {
+            DrawSlidingSelectionCursor(GetMenuAccent(_menuSelection), _uiAnim.PageProgress);
         }
 
         if (items.Count > 0)
@@ -1732,6 +2020,297 @@ public partial class Game1 : Game
                 true,
                 true);
         }
+
+        DrawConfirmPulseOverlay();
+    }
+
+    private void DrawModelSelect()
+    {
+        Color teamColor = TeamPalette.Color(_selectedPlayerTeam);
+        float breath = UiAnimator.Pulse(_uiAnim.UiTime, 2.4f);
+
+        _font.Draw(
+            _spriteBatch,
+            "CHARACTER SELECT",
+            new Vector2(ScreenWidth / 2f, 44f),
+            0.95f,
+            UiTheme.SoulCyan,
+            true,
+            true);
+        _font.Draw(
+            _spriteBatch,
+            "选择出战角色",
+            new Vector2(ScreenWidth / 2f, 80f),
+            2.9f,
+            UiTheme.BoneWhite,
+            true,
+            true);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(ScreenWidth / 2 - 190, 118, 380, 2),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.48f + 0.32f * breath));
+        _font.Draw(
+            _spriteBatch,
+            MapTheme.Name(_selectedMapStyle) + " · 难度：" + DifficultyInfo.Name(_difficulty) + " · " + TeamPalette.Name(_selectedPlayerTeam),
+            new Vector2(ScreenWidth / 2f, 140f),
+            1.02f,
+            teamColor,
+            true,
+            true);
+
+        PlayerModelKind[] models = PlayerModelInfo.All;
+        for (int i = 0; i < models.Length; i++)
+        {
+            PlayerModelKind model = models[i];
+            bool selected = i == _menuSelection;
+            float stagger = _uiAnim.GetStaggerProgress(i, 0.04f, 0.22f);
+            float lift = _uiAnim.GetCardLift(i);
+            int liftPx = (int)MathF.Round(lift);
+            int entryDrop = (int)MathF.Round((1f - stagger) * 24f);
+            Rectangle card = GetModelSelectCardBounds(i, liftPx - entryDrop);
+
+            // Bottom breathing glow under lifted/selected card
+            float liftRatio = Math.Clamp(lift / 8f, 0f, 1f);
+            if (liftRatio > 0.02f)
+            {
+                float glowPulse = 0.65f + 0.35f * UiAnimator.Pulse(_uiAnim.UiTime, 3.6f);
+                Rectangle underGlow = new(card.X - 8, card.Bottom - 18, card.Width + 16, 36);
+                _spriteBatch.Draw(
+                    _glow,
+                    underGlow,
+                    UiTheme.WithAlpha(UiTheme.Mix(teamColor, UiTheme.TarnishedGold, 0.45f), 0.52f * liftRatio * glowPulse * stagger));
+                _spriteBatch.Draw(
+                    _pixel,
+                    new Rectangle(card.X + 18, card.Bottom + 3, card.Width - 36, 3),
+                    UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.85f * liftRatio * glowPulse * stagger));
+            }
+
+            _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, card, (selected ? 0.98f : 0.88f) * stagger);
+
+            Color topTrim = selected ? UiTheme.TarnishedGold : UiTheme.WithAlpha(teamColor, 0.55f);
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(card.X + 14, card.Y + 8, card.Width - 28, selected ? 3 : 2),
+                topTrim * stagger);
+
+            if (selected)
+            {
+                DrawMenuRectBorder(card, UiTheme.WithAlpha(UiTheme.TarnishedGold, (0.72f + 0.24f * breath) * stagger), 2);
+            }
+
+            // Team-colored aura + live breathing/gait sprite preview
+            Rectangle previewStage = new(card.X + 20, card.Y + 26, card.Width - 40, 152);
+            _spriteBatch.Draw(_pixel, previewStage, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.62f * stagger));
+            DrawMenuRectBorder(previewStage, UiTheme.WithAlpha(selected ? teamColor : UiTheme.Border, (selected ? 0.72f : 0.45f) * stagger), 1);
+
+            float auraPulse = 0.55f + 0.45f * MathF.Sin(_uiAnim.UiTime * (selected ? 3.8f : 2.0f) + i * 1.3f);
+            int auraSize = selected ? 132 : 108;
+            Rectangle auraRect = new(
+                previewStage.Center.X - auraSize / 2,
+                previewStage.Center.Y - auraSize / 2,
+                auraSize,
+                auraSize);
+            _spriteBatch.Draw(
+                _glow,
+                auraRect,
+                UiTheme.WithAlpha(teamColor, (selected ? 0.52f : 0.24f) * auraPulse * stagger));
+
+            // Ground shadow
+            int shadowW = selected ? 68 : 56;
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(previewStage.Center.X - shadowW / 2, previewStage.Bottom - 20, shadowW, 8),
+                UiTheme.WithAlpha(UiTheme.VoidBlack, 0.55f * stagger));
+
+            float gaitSpeed = selected ? 4.4f : 2.5f;
+            float bobY = MathF.Sin(_uiAnim.UiTime * gaitSpeed + i * 1.1f) * (selected ? 3.6f : 1.8f);
+            float swayX = selected ? MathF.Sin(_uiAnim.UiTime * 2.2f + i) * 2.2f : 0f;
+            int spriteSize = selected ? 104 : 92;
+            Rectangle spriteRect = new(
+                previewStage.Center.X - spriteSize / 2 + (int)MathF.Round(swayX),
+                previewStage.Center.Y - spriteSize / 2 - 4 + (int)MathF.Round(bobY),
+                spriteSize,
+                spriteSize);
+            Texture2D? modelSprite = _uiSkin.GetPlayerModelSprite(model);
+            if (modelSprite != null)
+            {
+                _uiSkin.DrawIconFit(_spriteBatch, modelSprite, spriteRect, Color.White * stagger);
+            }
+            else
+            {
+                _spriteBatch.Draw(_pixel, spriteRect, UiTheme.WithAlpha(teamColor, 0.6f * stagger));
+            }
+
+            // Role name, title, description
+            _font.Draw(
+                _spriteBatch,
+                PlayerModelInfo.Name(model),
+                new Vector2(card.Center.X, previewStage.Bottom + 24),
+                selected ? 1.48f : 1.32f,
+                (selected ? UiTheme.BoneWhite : UiTheme.TextMuted) * stagger,
+                true,
+                true);
+            _font.Draw(
+                _spriteBatch,
+                PlayerModelInfo.Title(model),
+                new Vector2(card.Center.X, previewStage.Bottom + 52),
+                0.92f,
+                UiTheme.WithAlpha(selected ? UiTheme.TarnishedGold : teamColor, 0.92f * stagger),
+                true,
+                true);
+            _spriteBatch.Draw(
+                _pixel,
+                new Rectangle(card.X + 26, previewStage.Bottom + 70, card.Width - 52, 1),
+                UiTheme.WithAlpha(selected ? UiTheme.TarnishedGold : UiTheme.Border, 0.48f * stagger));
+            DrawWrappedText(
+                PlayerModelInfo.Description(model),
+                new Vector2(card.X + 20, previewStage.Bottom + 82),
+                card.Width - 40,
+                0.82f,
+                UiTheme.WithAlpha(selected ? UiTheme.BoneWhite : UiTheme.TextMuted, 0.94f * stagger),
+                3);
+
+            string badgeText = selected ? "已选定" : "点击选择";
+            _font.Draw(
+                _spriteBatch,
+                badgeText,
+                new Vector2(card.Center.X, card.Bottom - 22),
+                0.82f,
+                (selected ? UiTheme.TarnishedGold : UiTheme.TextMuted) * stagger,
+                true,
+                true);
+        }
+
+        Point mousePos = new(Mouse.GetState().X, Mouse.GetState().Y);
+        Rectangle confirmBtn = GetModelSelectConfirmButtonBounds();
+        Rectangle backBtn = GetModelSelectBackButtonBounds();
+        bool confirmHovered = confirmBtn.Contains(mousePos);
+        bool backHovered = backBtn.Contains(mousePos);
+
+        _uiSkin.DrawMenuItem(_spriteBatch, _pixel, backBtn, backHovered, 0.94f);
+        _font.Draw(
+            _spriteBatch,
+            "返回选队",
+            backBtn.Center.ToVector2(),
+            1.15f,
+            backHovered ? UiTheme.BoneWhite : UiTheme.TextMuted,
+            true,
+            true);
+
+        _uiSkin.DrawMenuItem(_spriteBatch, _pixel, confirmBtn, true, 0.98f);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(confirmBtn.X + 8, confirmBtn.Y + 6, 4, confirmBtn.Height - 12),
+            teamColor);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(confirmBtn.Right - 12, confirmBtn.Y + 6, 4, confirmBtn.Height - 12),
+            teamColor);
+        _font.Draw(
+            _spriteBatch,
+            "进入战场",
+            confirmBtn.Center.ToVector2(),
+            confirmHovered ? 1.48f : 1.38f,
+            UiTheme.BoneWhite,
+            true,
+            true);
+
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(0, ScreenHeight - 40, ScreenWidth, 40),
+            UiTheme.WithAlpha(UiTheme.VoidBlack, 0.84f));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(0, ScreenHeight - 40, ScreenWidth, 1),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.28f));
+        _font.Draw(
+            _spriteBatch,
+            "A / D 或左右键切换   Enter / 再次点击进入战场   ESC 返回选队",
+            new Vector2(ScreenWidth / 2f, ScreenHeight - 20f),
+            0.88f,
+            UiTheme.TextMuted,
+            true,
+            true);
+
+        DrawConfirmPulseOverlay();
+    }
+
+    private void DrawSlidingSelectionCursor(Color accent, float opacity = 1f)
+    {
+        if (!_uiAnim.HasSelectionCursor || opacity <= 0.01f)
+        {
+            return;
+        }
+
+        Rectangle cursor = _uiAnim.SelectionCursorRect;
+        if (cursor.Width <= 0 || cursor.Height <= 0)
+        {
+            return;
+        }
+
+        float pulse = 0.55f + 0.45f * UiAnimator.Pulse(_uiAnim.UiTime, 4.2f);
+        Rectangle outer = new(cursor.X - 2, cursor.Y - 2, cursor.Width + 4, cursor.Height + 4);
+        DrawMenuRectBorder(outer, UiTheme.WithAlpha(UiTheme.TarnishedGold, opacity * (0.45f + 0.35f * pulse)), 1);
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(cursor.X - 3, cursor.Y + 4, 3, Math.Max(4, cursor.Height - 8)),
+            UiTheme.WithAlpha(UiTheme.Mix(UiTheme.TarnishedGold, accent, 0.35f), opacity * 0.95f));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(cursor.Right, cursor.Y + 4, 3, Math.Max(4, cursor.Height - 8)),
+            UiTheme.WithAlpha(UiTheme.TarnishedGold, opacity * (0.65f + 0.3f * pulse)));
+    }
+
+    private void DrawConfirmPulseOverlay()
+    {
+        float alpha = _uiAnim.ConfirmPulseAlpha;
+        if (alpha <= 0.001f)
+        {
+            return;
+        }
+
+        Rectangle bounds = _uiAnim.ConfirmPulseBounds;
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        _spriteBatch.Draw(_pixel, bounds, UiTheme.WithAlpha(UiTheme.TarnishedGold, alpha * 0.28f));
+        DrawMenuRectBorder(bounds, UiTheme.WithAlpha(UiTheme.BoneWhite, alpha * 0.88f), 2);
+    }
+
+    private void DrawMenuRectBorder(Rectangle rect, Color color, int thickness)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0 || thickness <= 0)
+        {
+            return;
+        }
+
+        int t = Math.Min(thickness, Math.Min(rect.Width, rect.Height));
+        _spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, rect.Width, t), color);
+        _spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Bottom - t, rect.Width, t), color);
+        _spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, t, rect.Height), color);
+        _spriteBatch.Draw(_pixel, new Rectangle(rect.Right - t, rect.Y, t, rect.Height), color);
+    }
+
+    private static Rectangle GetModelSelectCardBounds(int index, int liftOffset = 0)
+    {
+        const int cardWidth = 264;
+        const int cardHeight = 368;
+        const int gap = 24;
+        int totalWidth = 4 * cardWidth + 3 * gap;
+        int startX = (ScreenWidth - totalWidth) / 2;
+        return new Rectangle(startX + index * (cardWidth + gap), 178 - liftOffset, cardWidth, cardHeight);
+    }
+
+    private static Rectangle GetModelSelectConfirmButtonBounds()
+    {
+        return new Rectangle(ScreenWidth / 2 - 140, 588, 280, 52);
+    }
+
+    private static Rectangle GetModelSelectBackButtonBounds()
+    {
+        return new Rectangle(ScreenWidth / 2 - 320, 592, 156, 44);
     }
 
     private Color GetMenuAccent(int index)

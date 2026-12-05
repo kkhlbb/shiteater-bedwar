@@ -77,6 +77,12 @@ public sealed class UiSkin : IDisposable
     public Texture2D? LootServerLog { get; private set; }
     public Texture2D? LootTrainPart { get; private set; }
 
+    // Bedwars player character sprites (4)
+    public Texture2D? CharVanguard { get; private set; }
+    public Texture2D? CharShadow { get; private set; }
+    public Texture2D? CharEngineer { get; private set; }
+    public Texture2D? CharRanger { get; private set; }
+
     // Campaign character sprites (4)
     public Texture2D? CharAuditor { get; private set; }
     public Texture2D? CharFurryGuard { get; private set; }
@@ -172,6 +178,12 @@ public sealed class UiSkin : IDisposable
         LootPirateCredential = TryLoad(content, "Campaign/loot_sprites/loot_pirate_credential");
         LootServerLog = TryLoad(content, "Campaign/loot_sprites/loot_server_log");
         LootTrainPart = TryLoad(content, "Campaign/loot_sprites/loot_train_part");
+
+        // characters/ (4)
+        CharVanguard = TryLoad(content, "characters/char_vanguard");
+        CharShadow = TryLoad(content, "characters/char_shadow");
+        CharEngineer = TryLoad(content, "characters/char_engineer");
+        CharRanger = TryLoad(content, "characters/char_ranger");
 
         // Campaign/character_sprites/ (4)
         CharAuditor = TryLoad(content, "Campaign/character_sprites/char_auditor");
@@ -324,6 +336,18 @@ public sealed class UiSkin : IDisposable
             RaidLootKind.Gold => IconGoldIngot,
             RaidLootKind.Diamond => IconDiamond,
             _ => null
+        };
+    }
+
+    public Texture2D? GetPlayerModelSprite(PlayerModelKind model)
+    {
+        return model switch
+        {
+            PlayerModelKind.Vanguard => CharVanguard,
+            PlayerModelKind.Shadow => CharShadow,
+            PlayerModelKind.Engineer => CharEngineer,
+            PlayerModelKind.Ranger => CharRanger,
+            _ => CharVanguard
         };
     }
 
@@ -691,6 +715,265 @@ public sealed class UiSkin : IDisposable
         spriteBatch.Draw(fallbackPixel, new Rectangle(bounds.X, bounds.Bottom - 1, bounds.Width, 1), accent);
     }
 
+    public void DrawEventBannerUnfurl(
+        SpriteBatch spriteBatch,
+        Texture2D fallbackPixel,
+        Rectangle bounds,
+        float unfurlProgress,
+        float opacity = 1f,
+        Color? tint = null)
+    {
+        float alpha = Math.Clamp(opacity, 0f, 1f);
+        float p = Math.Clamp(unfurlProgress, 0f, 1f);
+        if (bounds.Width <= 0 || bounds.Height <= 0 || alpha <= 0f || p <= 0.001f)
+        {
+            return;
+        }
+
+        int drawW = Math.Max(2, (int)MathF.Round(bounds.Width * p));
+        int drawX = bounds.X + (bounds.Width - drawW) / 2;
+        Rectangle revealedBounds = new(drawX, bounds.Y, drawW, bounds.Height);
+
+        if (EventBanner != null)
+        {
+            int srcW = Math.Max(1, (int)MathF.Round(EventBanner.Width * p));
+            int srcX = (EventBanner.Width - srcW) / 2;
+            Rectangle srcRect = new(srcX, 0, srcW, EventBanner.Height);
+            spriteBatch.Draw(EventBanner, revealedBounds, srcRect, UiTheme.WithAlpha(tint ?? Color.White, alpha));
+        }
+        else
+        {
+            Color fill = UiTheme.WithAlpha(tint ?? UiTheme.Panel, alpha * 0.92f);
+            Color accent = UiTheme.WithAlpha(UiTheme.Gold, alpha * 0.85f);
+            spriteBatch.Draw(fallbackPixel, revealedBounds, fill);
+            spriteBatch.Draw(fallbackPixel, new Rectangle(revealedBounds.X, revealedBounds.Y, revealedBounds.Width, 1), accent);
+            spriteBatch.Draw(fallbackPixel, new Rectangle(revealedBounds.X, revealedBounds.Bottom - 1, revealedBounds.Width, 1), accent);
+        }
+
+        // Side fine gold-line glint while unfurling and subtle lingering shimmer
+        float edgeGlow = p < 0.99f
+            ? (0.45f + 0.55f * MathF.Sin(p * MathF.PI))
+            : (0.28f + 0.16f * (0.5f + 0.5f * MathF.Sin(AnimationTime * 4f)));
+        Color goldEdge = UiTheme.WithAlpha(UiTheme.TarnishedGold, alpha * edgeGlow);
+        int edgeW = Math.Min(2, revealedBounds.Width);
+        spriteBatch.Draw(fallbackPixel, new Rectangle(revealedBounds.X, revealedBounds.Y, edgeW, revealedBounds.Height), goldEdge);
+        spriteBatch.Draw(fallbackPixel, new Rectangle(revealedBounds.Right - edgeW, revealedBounds.Y, edgeW, revealedBounds.Height), goldEdge);
+
+        if (p < 0.99f)
+        {
+            Color coreGlint = UiTheme.WithAlpha(UiTheme.BoneWhite, alpha * edgeGlow * 0.72f);
+            spriteBatch.Draw(fallbackPixel, new Rectangle(revealedBounds.X, revealedBounds.Y + 1, 1, Math.Max(1, revealedBounds.Height - 2)), coreGlint);
+            spriteBatch.Draw(fallbackPixel, new Rectangle(revealedBounds.Right - 1, revealedBounds.Y + 1, 1, Math.Max(1, revealedBounds.Height - 2)), coreGlint);
+        }
+    }
+
+    public void DrawCooldownWipe(
+        SpriteBatch spriteBatch,
+        Texture2D fallbackPixel,
+        Rectangle bounds,
+        float remainingRatio,
+        float readyFlash = 0f)
+    {
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        float rem = Math.Clamp(remainingRatio, 0f, 1f);
+        if (rem > 0.001f)
+        {
+            int maskH = Math.Max(1, (int)MathF.Round(bounds.Height * rem));
+            int maskY = bounds.Bottom - maskH;
+            spriteBatch.Draw(
+                fallbackPixel,
+                new Rectangle(bounds.X, maskY, bounds.Width, maskH),
+                UiTheme.WithAlpha(UiTheme.VoidBlack, 0.64f));
+
+            if (maskH < bounds.Height)
+            {
+                spriteBatch.Draw(
+                    fallbackPixel,
+                    new Rectangle(bounds.X, maskY, bounds.Width, 1),
+                    UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.58f));
+            }
+        }
+
+        float flash = Math.Clamp(readyFlash, 0f, 1f);
+        if (flash > 0.001f)
+        {
+            spriteBatch.Draw(
+                fallbackPixel,
+                bounds,
+                UiTheme.WithAlpha(UiTheme.TarnishedGold, flash * 0.34f));
+            DrawRectBorder(
+                spriteBatch,
+                fallbackPixel,
+                bounds,
+                UiTheme.WithAlpha(UiTheme.BoneWhite, flash * 0.72f),
+                1);
+        }
+    }
+
+    public void DrawProgressBarWithShimmer(
+        SpriteBatch spriteBatch,
+        Texture2D fallbackPixel,
+        Rectangle bounds,
+        float ratio,
+        Color fillColor,
+        float opacity = 1f)
+    {
+        float alpha = Math.Clamp(opacity, 0f, 1f);
+        if (bounds.Width <= 0 || bounds.Height <= 0 || alpha <= 0f)
+        {
+            return;
+        }
+
+        float r = Math.Clamp(ratio, 0f, 1f);
+        spriteBatch.Draw(fallbackPixel, bounds, UiTheme.WithAlpha(UiTheme.VoidBlack, alpha * 0.88f));
+
+        int inset = bounds.Width > 2 && bounds.Height > 2 ? 1 : 0;
+        int innerX = bounds.X + inset;
+        int innerY = bounds.Y + inset;
+        int innerW = Math.Max(1, bounds.Width - inset * 2);
+        int innerH = Math.Max(1, bounds.Height - inset * 2);
+        int fillW = Math.Clamp((int)MathF.Round(innerW * r), 0, innerW);
+
+        if (fillW > 0)
+        {
+            Rectangle fillRect = new(innerX, innerY, fillW, innerH);
+            spriteBatch.Draw(fallbackPixel, fillRect, UiTheme.WithAlpha(fillColor, alpha));
+            spriteBatch.Draw(
+                fallbackPixel,
+                new Rectangle(innerX, innerY, fillW, 1),
+                UiTheme.WithAlpha(UiTheme.BoneWhite, alpha * 0.22f));
+
+            // Flowing shimmer scan band across the filled portion
+            float sweepT = (AnimationTime * 0.95f) % 1.0f;
+            int bandW = Math.Clamp(innerW / 5, 14, 48);
+            int sweepX = innerX + (int)((innerW + bandW) * sweepT) - bandW;
+            int clipLeft = Math.Max(innerX, sweepX);
+            int clipRight = Math.Min(innerX + fillW, sweepX + bandW);
+            if (clipRight > clipLeft)
+            {
+                spriteBatch.Draw(
+                    fallbackPixel,
+                    new Rectangle(clipLeft, innerY, clipRight - clipLeft, innerH),
+                    UiTheme.WithAlpha(UiTheme.BoneWhite, alpha * 0.26f));
+
+                int coreW = Math.Max(2, bandW / 3);
+                int coreLeft = Math.Max(innerX, sweepX + (bandW - coreW) / 2);
+                int coreRight = Math.Min(innerX + fillW, coreLeft + coreW);
+                if (coreRight > coreLeft)
+                {
+                    spriteBatch.Draw(
+                        fallbackPixel,
+                        new Rectangle(coreLeft, innerY, coreRight - coreLeft, innerH),
+                        UiTheme.WithAlpha(UiTheme.BoneWhite, alpha * 0.40f));
+                }
+            }
+        }
+
+        DrawRectBorder(spriteBatch, fallbackPixel, bounds, UiTheme.WithAlpha(UiTheme.Border, alpha * 0.9f), 1);
+
+        // Completion glow diffusion
+        if (r >= 0.995f)
+        {
+            float pulse = 0.5f + 0.5f * MathF.Sin(AnimationTime * 9f);
+            Rectangle glow1 = new(bounds.X - 2, bounds.Y - 2, bounds.Width + 4, bounds.Height + 4);
+            Rectangle glow2 = new(bounds.X - 4, bounds.Y - 4, bounds.Width + 8, bounds.Height + 8);
+            DrawRectBorder(spriteBatch, fallbackPixel, glow1, UiTheme.WithAlpha(UiTheme.TarnishedGold, alpha * (0.30f + 0.25f * pulse)), 2);
+            DrawRectBorder(spriteBatch, fallbackPixel, glow2, UiTheme.WithAlpha(UiTheme.BoneWhite, alpha * (0.16f + 0.16f * pulse)), 1);
+        }
+    }
+
+    public void DrawSceneTransitionCurtain(
+        SpriteBatch spriteBatch,
+        Texture2D fallbackPixel,
+        int screenWidth,
+        int screenHeight,
+        float alpha,
+        float lineProgress)
+    {
+        float a = Math.Clamp(alpha, 0f, 1f);
+        float lp = Math.Clamp(lineProgress, 0f, 1f);
+        if (screenWidth <= 0 || screenHeight <= 0 || (a <= 0.001f && lp <= 0.001f))
+        {
+            return;
+        }
+
+        if (a > 0.001f)
+        {
+            spriteBatch.Draw(
+                fallbackPixel,
+                new Rectangle(0, 0, screenWidth, screenHeight),
+                UiTheme.WithAlpha(UiTheme.VoidBlack, a));
+        }
+
+        if (lp > 0.001f)
+        {
+            int lineW = Math.Max(2, (int)MathF.Round(screenWidth * lp));
+            int lineX = (screenWidth - lineW) / 2;
+            int centerY = screenHeight / 2;
+            float lineAlpha = Math.Clamp(Math.Max(a, lp * 0.65f), 0f, 1f);
+
+            spriteBatch.Draw(
+                fallbackPixel,
+                new Rectangle(lineX, centerY - 3, lineW, 6),
+                UiTheme.WithAlpha(UiTheme.TarnishedGold, lineAlpha * 0.22f));
+            spriteBatch.Draw(
+                fallbackPixel,
+                new Rectangle(lineX, centerY - 1, lineW, 2),
+                UiTheme.WithAlpha(UiTheme.TarnishedGold, lineAlpha * 0.92f));
+
+            int coreW = Math.Max(2, lineW / 3);
+            int coreX = (screenWidth - coreW) / 2;
+            spriteBatch.Draw(
+                fallbackPixel,
+                new Rectangle(coreX, centerY, coreW, 1),
+                UiTheme.WithAlpha(UiTheme.BoneWhite, lineAlpha * 0.78f));
+        }
+    }
+
+    public void DrawLowHealthVignette(
+        SpriteBatch spriteBatch,
+        Texture2D fallbackPixel,
+        int screenWidth,
+        int screenHeight,
+        float hpRatio,
+        float opacity = 1f)
+    {
+        float hp = Math.Clamp(hpRatio, 0f, 1f);
+        float alpha = Math.Clamp(opacity, 0f, 1f);
+        if (hp >= 0.30f || alpha <= 0.001f || screenWidth <= 0 || screenHeight <= 0)
+        {
+            return;
+        }
+
+        float severity = Math.Clamp((0.30f - hp) / 0.30f, 0f, 1f);
+        float beatPhase = (AnimationTime * (1.4f + severity * 0.9f)) % 1.0f;
+        float pulse1 = MathF.Exp(-MathF.Pow((beatPhase - 0.14f) * 11f, 2f));
+        float pulse2 = 0.65f * MathF.Exp(-MathF.Pow((beatPhase - 0.34f) * 12f, 2f));
+        float heartbeat = 0.35f + 0.65f * Math.Clamp(pulse1 + pulse2, 0f, 1f);
+        float baseAlpha = alpha * (0.18f + 0.34f * severity) * heartbeat;
+
+        int maxDepthX = Math.Max(24, (int)(screenWidth * (0.06f + 0.05f * severity)));
+        int maxDepthY = Math.Max(20, (int)(screenHeight * (0.07f + 0.05f * severity)));
+        const int Layers = 6;
+        for (int i = 0; i < Layers; i++)
+        {
+            float t = (float)(i + 1) / Layers;
+            int depthX = Math.Max(2, (int)MathF.Round(maxDepthX * (1f - (float)i / Layers)));
+            int depthY = Math.Max(2, (int)MathF.Round(maxDepthY * (1f - (float)i / Layers)));
+            float layerAlpha = baseAlpha * (t * t) * 0.42f;
+            Color c = UiTheme.WithAlpha(UiTheme.CrimsonBlood, layerAlpha);
+
+            spriteBatch.Draw(fallbackPixel, new Rectangle(0, 0, screenWidth, depthY), c);
+            spriteBatch.Draw(fallbackPixel, new Rectangle(0, screenHeight - depthY, screenWidth, depthY), c);
+            spriteBatch.Draw(fallbackPixel, new Rectangle(0, depthY, depthX, Math.Max(0, screenHeight - depthY * 2)), c);
+            spriteBatch.Draw(fallbackPixel, new Rectangle(screenWidth - depthX, depthY, depthX, Math.Max(0, screenHeight - depthY * 2)), c);
+        }
+    }
+
     public void DrawDialogueBox(
         SpriteBatch spriteBatch,
         Texture2D fallbackPixel,
@@ -865,14 +1148,71 @@ public sealed class UiSkin : IDisposable
             Math.Max(1, portraitBounds.Width - portraitInset * 2),
             Math.Max(1, portraitBounds.Height - portraitInset * 2));
 
+        // Mood-driven portrait micro-motion
+        int moodOffsetX = 0;
+        int moodOffsetY = 0;
+        bool isGlitchBurst = false;
+        int glitchShiftX = 0;
+        switch (line.Mood)
+        {
+            case CampaignDialogueMood.Shocked:
+            case CampaignDialogueMood.Angry:
+            {
+                float amp = line.Mood == CampaignDialogueMood.Shocked ? 2.4f : 1.9f;
+                moodOffsetX = (int)MathF.Round(MathF.Sin(AnimationTime * 54f) * amp * uiScale);
+                moodOffsetY = (int)MathF.Round(MathF.Cos(AnimationTime * 47f) * (amp * 0.65f) * uiScale);
+                break;
+            }
+            case CampaignDialogueMood.Glitch:
+            {
+                moodOffsetY = (int)MathF.Round(MathF.Sin(AnimationTime * 2.8f) * 2f * uiScale);
+                float glitchCycle = (AnimationTime * 1.35f) % 1.0f;
+                if (glitchCycle < 0.14f || (glitchCycle > 0.48f && glitchCycle < 0.56f))
+                {
+                    isGlitchBurst = true;
+                    glitchShiftX = Math.Max(2, (int)MathF.Round((3f + 2f * MathF.Sin(AnimationTime * 91f)) * uiScale));
+                    moodOffsetX = (int)MathF.Round(MathF.Sin(AnimationTime * 73f) * 2f * uiScale);
+                }
+                break;
+            }
+            default:
+            {
+                float breathAmp = typingActive ? 2.3f : 2.0f;
+                moodOffsetY = (int)MathF.Round(MathF.Sin(AnimationTime * 2.8f) * breathAmp * uiScale);
+                break;
+            }
+        }
+
+        Rectangle animatedPortraitInner = new(
+            portraitInner.X + moodOffsetX,
+            portraitInner.Y + moodOffsetY,
+            portraitInner.Width,
+            portraitInner.Height);
+
         Texture2D? portrait = GetDialoguePortrait(line.Speaker, line.Mood);
         if (portrait != null)
         {
-            DrawIconFit(spriteBatch, portrait, portraitInner, UiTheme.WithAlpha(Color.White, alpha));
+            if (isGlitchBurst)
+            {
+                Rectangle cyanGhost = new(
+                    animatedPortraitInner.X - glitchShiftX,
+                    animatedPortraitInner.Y,
+                    animatedPortraitInner.Width,
+                    animatedPortraitInner.Height);
+                Rectangle redGhost = new(
+                    animatedPortraitInner.X + glitchShiftX,
+                    animatedPortraitInner.Y,
+                    animatedPortraitInner.Width,
+                    animatedPortraitInner.Height);
+                DrawIconFit(spriteBatch, portrait, cyanGhost, UiTheme.WithAlpha(UiTheme.SoulCyan, alpha * 0.55f));
+                DrawIconFit(spriteBatch, portrait, redGhost, UiTheme.WithAlpha(UiTheme.CrimsonBlood, alpha * 0.55f));
+            }
+
+            DrawIconFit(spriteBatch, portrait, animatedPortraitInner, UiTheme.WithAlpha(Color.White, alpha));
         }
         else
         {
-            DrawDialoguePortraitFallback(spriteBatch, font, line.Speaker, speakerTitle, portraitInner, speakerAccent, uiScale, alpha);
+            DrawDialoguePortraitFallback(spriteBatch, font, line.Speaker, speakerTitle, animatedPortraitInner, speakerAccent, uiScale, alpha);
         }
 
         DrawRectBorder(spriteBatch, fallbackPixel, portraitBounds, UiTheme.WithAlpha(UiTheme.TarnishedGold, alpha * 0.92f), 2);
@@ -953,6 +1293,11 @@ public sealed class UiSkin : IDisposable
         LootPirateCredential = null;
         LootServerLog = null;
         LootTrainPart = null;
+
+        CharVanguard = null;
+        CharShadow = null;
+        CharEngineer = null;
+        CharRanger = null;
 
         CharAuditor = null;
         CharFurryGuard = null;

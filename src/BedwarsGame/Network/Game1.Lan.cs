@@ -14,6 +14,7 @@ public partial class Game1 : Game
 {
     private BedwarsMatchServer? _matchServer;
     private string _lanStatus = string.Empty;
+    private PlayerModelKind _selectedPlayerModel = PlayerModelKind.Vanguard;
 
     private void UpdateLanLobby(GameTime gameTime, KeyboardState keyboard, MouseState mouse)
     {
@@ -51,6 +52,17 @@ public partial class Game1 : Game
             MenuAudio.PlayMove();
         }
 
+        if (WasPressed(keyboard, Keys.Q))
+        {
+            CycleLobbyModel(-1);
+            MenuAudio.PlayMove();
+        }
+        else if (WasPressed(keyboard, Keys.E))
+        {
+            CycleLobbyModel(1);
+            MenuAudio.PlayMove();
+        }
+
         int direction = 0;
         if (WasPressed(keyboard, Keys.A) || WasPressed(keyboard, Keys.Left))
         {
@@ -79,6 +91,12 @@ public partial class Game1 : Game
                      (_lanClient && _lobbySelection == 0))
             {
                 CycleLobbyTeam(direction);
+                MenuAudio.PlayMove();
+            }
+            else if ((_lanHost && _lobbySelection == 3) ||
+                     (_lanClient && _lobbySelection == 1))
+            {
+                CycleLobbyModel(direction);
                 MenuAudio.PlayMove();
             }
         }
@@ -112,6 +130,7 @@ public partial class Game1 : Game
                 }),
                 new("难度：" + DifficultyInfo.Name(_difficulty), DifficultyInfo.Description(_difficulty), ToggleDifficulty),
                 new("我的队伍：" + TeamPalette.Name(_localLobbyTeam), string.Empty, () => CycleLobbyTeam(1)),
+                new("我的角色：" + PlayerModelInfo.Name(_selectedPlayerModel), PlayerModelInfo.Title(_selectedPlayerModel), () => CycleLobbyModel(1)),
                 new("开始游戏", string.Empty, StartLanHostMatch),
                 new("返回主菜单", string.Empty, ReturnToMainMenu)
             };
@@ -120,6 +139,7 @@ public partial class Game1 : Game
         return new List<MenuItem>
         {
             new("我的队伍：" + TeamPalette.Name(_localLobbyTeam), string.Empty, () => CycleLobbyTeam(1)),
+            new("我的角色：" + PlayerModelInfo.Name(_selectedPlayerModel), PlayerModelInfo.Title(_selectedPlayerModel), () => CycleLobbyModel(1)),
             new("返回主菜单", string.Empty, ReturnToMainMenu)
         };
     }
@@ -147,7 +167,39 @@ public partial class Game1 : Game
             _lan.SendToHost(new NetworkEnvelope
             {
                 Type = "lobby_choice",
-                LobbyChoice = new LobbyChoiceMessage { Team = _localLobbyTeam }
+                LobbyChoice = new LobbyChoiceMessage
+                {
+                    Team = _localLobbyTeam,
+                    Model = _selectedPlayerModel
+                }
+            });
+        }
+    }
+
+    private void CycleLobbyModel(int direction)
+    {
+        int count = PlayerModelInfo.All.Length;
+        PlayerModelKind next = (PlayerModelKind)(((int)_selectedPlayerModel + direction + count) % count);
+        _selectedPlayerModel = next;
+        if (_lanHost && _matchServer != null)
+        {
+            if (_matchServer.SetHostModel(next))
+            {
+                SyncHostLobbyPlayersFromServer();
+            }
+            return;
+        }
+
+        if (_lanClient && _lan != null && _lan.IsConnected)
+        {
+            _lan.SendToHost(new NetworkEnvelope
+            {
+                Type = "lobby_choice",
+                LobbyChoice = new LobbyChoiceMessage
+                {
+                    Team = _localLobbyTeam,
+                    Model = _selectedPlayerModel
+                }
             });
         }
     }
@@ -169,7 +221,7 @@ public partial class Game1 : Game
         _lastSentBlockRevision = -1;
         _lanBlockSnapshotTimer = 0f;
         _lanStatus = "主机监听中（TCP 25565）";
-        _matchServer.ConfigureHost(_playerName, _localLobbyTeam, _selectedMapStyle, _difficulty);
+        _matchServer.ConfigureHost(_playerName, _localLobbyTeam, _selectedMapStyle, _difficulty, _selectedPlayerModel);
         SyncHostLobbyPlayersFromServer();
         _spectatorPromptHidden = false;
         _freeCamera = false;
@@ -184,7 +236,8 @@ public partial class Game1 : Game
         _lan.StartClient(
             string.IsNullOrWhiteSpace(_lanAddress) ? "127.0.0.1" : _lanAddress.Trim(),
             _playerName,
-            _selectedMapStyle);
+            _selectedMapStyle,
+            playerModel: _selectedPlayerModel);
         _lanClient = true;
         _lanHost = false;
         _lanConnecting = true;
@@ -203,7 +256,8 @@ public partial class Game1 : Game
             _selectedMapStyle,
             includeAi: false,
             networkPlayerId: -1,
-            difficulty: GameDifficulty.Easy);
+            difficulty: GameDifficulty.Easy,
+            playerModel: _selectedPlayerModel);
         _world.Mode = GameMode.Menu;
         ShowMenuStatus("正在连接 " + _lanAddress + ":25565");
     }
@@ -277,7 +331,8 @@ public partial class Game1 : Game
                         message.Welcome.MapStyle,
                         includeAi: false,
                         networkPlayerId: _localNetworkId,
-                        difficulty: message.Welcome.Difficulty);
+                        difficulty: message.Welcome.Difficulty,
+                        playerModel: _selectedPlayerModel);
                     _world.Mode = GameMode.Lobby;
                     _lanConnecting = false;
                     _lanStatus = "已连接到主机";
@@ -297,6 +352,10 @@ public partial class Game1 : Game
                     break;
                 case "start_match" when _lanClient && message.StartMatch != null:
                     _localLobbyTeam = message.StartMatch.Team;
+                    if (Enum.IsDefined(typeof(PlayerModelKind), message.StartMatch.Model))
+                    {
+                        _selectedPlayerModel = message.StartMatch.Model;
+                    }
                     _difficulty = message.StartMatch.Difficulty;
                     _world.StartGame(
                         GameSessionType.Multiplayer,
@@ -305,7 +364,8 @@ public partial class Game1 : Game
                         message.StartMatch.MapStyle,
                         includeAi: false,
                         networkPlayerId: _localNetworkId,
-                        difficulty: message.StartMatch.Difficulty);
+                        difficulty: message.StartMatch.Difficulty,
+                        playerModel: _selectedPlayerModel);
                     Player? localPlayer = _world.Players.FirstOrDefault(
                         player => player.NetworkId == _localNetworkId);
                     if (localPlayer != null && message.StartMatch.HasSpawn)
@@ -549,6 +609,10 @@ public partial class Game1 : Game
         if (_lobbyPlayers.TryGetValue(_localNetworkId, out LobbyPlayerMessage? local))
         {
             _localLobbyTeam = local.Team;
+            if (Enum.IsDefined(typeof(PlayerModelKind), local.Model))
+            {
+                _selectedPlayerModel = local.Model;
+            }
         }
         _world.Mode = GameMode.Lobby;
     }
@@ -817,19 +881,24 @@ public partial class Game1 : Game
             Vector2 previousPosition = player?.Position ?? targetPosition;
             _networkPreviousPositions[state.NetworkId] = previousPosition;
             _networkTargetPositions[state.NetworkId] = targetPosition;
+            PlayerModelKind safeModel = Enum.IsDefined(typeof(PlayerModelKind), state.Model)
+                ? state.Model
+                : PlayerModelKind.Vanguard;
             if (player == null)
             {
                 player = new Player
                 {
                     NetworkId = state.NetworkId,
                     Name = state.Name,
-                    Team = state.Team
+                    Team = state.Team,
+                    Model = safeModel
                 };
                 _world.Players.Add(player);
             }
 
             player.Name = state.Name;
             player.Team = state.Team;
+            player.Model = safeModel;
             player.Position = previousPosition;
             player.Facing = new Vector2(state.FacingX, state.FacingY);
             player.Health = state.Health;

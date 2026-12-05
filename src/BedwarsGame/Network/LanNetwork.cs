@@ -37,6 +37,7 @@ public sealed class HelloMessage
 {
     public string Name = "玩家";
     public MapStyle MapStyle;
+    public PlayerModelKind Model = PlayerModelKind.Vanguard;
     public int ProtocolVersion = LanNetworkSession.CurrentProtocolVersion;
 }
 
@@ -71,6 +72,7 @@ public sealed class LobbyPlayerMessage
     public int PlayerId;
     public string Name = string.Empty;
     public TeamColor Team;
+    public PlayerModelKind Model = PlayerModelKind.Vanguard;
     public bool IsHost;
 }
 
@@ -84,12 +86,14 @@ public sealed class LobbyStateMessage
 public sealed class LobbyChoiceMessage
 {
     public TeamColor Team;
+    public PlayerModelKind Model = PlayerModelKind.Vanguard;
 }
 
 public sealed class StartMatchMessage
 {
     public MapStyle MapStyle;
     public TeamColor Team;
+    public PlayerModelKind Model = PlayerModelKind.Vanguard;
     public GameDifficulty Difficulty;
     public bool HasSpawn;
     public float SpawnX;
@@ -167,6 +171,7 @@ public sealed class PlayerStateMessage
     public int NetworkId;
     public string Name = string.Empty;
     public TeamColor Team;
+    public PlayerModelKind Model = PlayerModelKind.Vanguard;
     public float X;
     public float Y;
     public float FacingX;
@@ -396,7 +401,12 @@ public sealed class LanNetworkSession : IDisposable
         _ = Task.Run(() => AcceptLoopAsync(ct));
     }
 
-    public void StartClient(string address, string playerName, MapStyle mapStyle, int port = DefaultPort)
+    public void StartClient(
+        string address,
+        string playerName,
+        MapStyle mapStyle,
+        int port = DefaultPort,
+        PlayerModelKind playerModel = PlayerModelKind.Vanguard)
     {
         if (Volatile.Read(ref _stopped) != 0)
         {
@@ -406,7 +416,7 @@ public sealed class LanNetworkSession : IDisposable
         IsClient = true;
         Port = port;
         CancellationToken ct = _cts.Token;
-        _ = Task.Run(() => ConnectClientAsync(address, playerName, mapStyle, port, ct));
+        _ = Task.Run(() => ConnectClientAsync(address, playerName, mapStyle, port, playerModel, ct));
     }
 
     public bool TryDequeue(out NetworkEnvelope envelope)
@@ -572,7 +582,13 @@ public sealed class LanNetworkSession : IDisposable
         }
     }
 
-    private async Task ConnectClientAsync(string address, string playerName, MapStyle mapStyle, int port, CancellationToken ct)
+    private async Task ConnectClientAsync(
+        string address,
+        string playerName,
+        MapStyle mapStyle,
+        int port,
+        PlayerModelKind playerModel,
+        CancellationToken ct)
     {
         try
         {
@@ -596,6 +612,7 @@ public sealed class LanNetworkSession : IDisposable
                 {
                     Name = playerName,
                     MapStyle = mapStyle,
+                    Model = playerModel,
                     ProtocolVersion = CurrentProtocolVersion
                 }
             });

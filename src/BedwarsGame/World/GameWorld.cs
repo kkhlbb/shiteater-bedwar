@@ -41,6 +41,7 @@ public sealed partial class GameWorld
     public GameMode Mode = GameMode.Menu;
     public GameSessionType SessionType { get; private set; } = GameSessionType.SinglePlayer;
     public TeamColor SelectedPlayerTeam { get; private set; } = TeamColor.Red;
+    public PlayerModelKind SelectedPlayerModel { get; private set; } = PlayerModelKind.Vanguard;
     public string PlayerName { get; private set; } = "玩家";
     public MapStyle SelectedMapStyle { get; private set; } = MapStyle.Meadow;
     public GameDifficulty Difficulty { get; private set; } = GameDifficulty.Easy;
@@ -102,11 +103,16 @@ public sealed partial class GameWorld
         MapStyle mapStyle = MapStyle.Meadow,
         bool includeAi = true,
         int networkPlayerId = -1,
-        GameDifficulty difficulty = GameDifficulty.Easy)
+        GameDifficulty difficulty = GameDifficulty.Easy,
+        PlayerModelKind playerModel = PlayerModelKind.Vanguard)
     {
+        PlayerModelKind safeModel = Enum.IsDefined(typeof(PlayerModelKind), playerModel)
+            ? playerModel
+            : PlayerModelKind.Vanguard;
         Mode = GameMode.Playing;
         SessionType = sessionType;
         SelectedPlayerTeam = playerTeam;
+        SelectedPlayerModel = safeModel;
         PlayerName = string.IsNullOrWhiteSpace(playerName) ? "玩家" : playerName.Trim();
         SelectedMapStyle = mapStyle;
         Difficulty = difficulty;
@@ -169,7 +175,16 @@ public sealed partial class GameWorld
 
         BuildMap(mapStyle, sessionType, playerTeam);
         NormalizeBaseSpawns();
-        CreatePlayers(playerTeam, PlayerName, sessionType, includeAi, networkPlayerId);
+        CreatePlayers(playerTeam, PlayerName, sessionType, includeAi, networkPlayerId, safeModel);
+    }
+
+    public Player AddNetworkPlayer(int networkId, string name, TeamColor team, PlayerModelKind playerModel)
+    {
+        Player player = AddNetworkPlayer(networkId, name, team);
+        player.Model = Enum.IsDefined(typeof(PlayerModelKind), playerModel)
+            ? playerModel
+            : PlayerModelKind.Vanguard;
+        return player;
     }
 
     private void RebuildPieceGrid()
@@ -256,6 +271,7 @@ public sealed partial class GameWorld
             IsBot = true,
             Alive = true
         };
+        bot.Model = PlayerModelInfo.ForBotRole(bot.Role);
         Players.Add(bot);
     }
 

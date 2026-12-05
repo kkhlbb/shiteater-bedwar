@@ -12,13 +12,102 @@ namespace BedwarsGame;
 
 public partial class Game1 : Game
 {
+    private const float CampaignBannerUnfurlDuration = 0.22f;
+    private float _campaignMessageBannerElapsed;
+    private string _campaignLastBannerMessage = string.Empty;
+    private float _campaignStatusBannerElapsed;
+    private int _campaignStatusBannerKind;
+    private float _campaignLedgerBannerElapsed;
+    private float _campaignPromptBannerElapsed;
+    private int _campaignPromptBannerKind;
+    private float _campaignResultBannerElapsed;
+
+    private static float GetCampaignBannerUnfurl(float elapsed)
+    {
+        return UiAnimator.EaseOutCubic(Math.Clamp(elapsed / CampaignBannerUnfurlDuration, 0f, 1f));
+    }
+
+    private void UpdateCampaignBannerTimers(float dt)
+    {
+        if (_campaignRaid.MessageTimer > 0f && !string.IsNullOrEmpty(_campaignRaid.Message))
+        {
+            if (!string.Equals(_campaignLastBannerMessage, _campaignRaid.Message, StringComparison.Ordinal))
+            {
+                _campaignLastBannerMessage = _campaignRaid.Message;
+                _campaignMessageBannerElapsed = Math.Min(CampaignBannerUnfurlDuration, dt);
+            }
+            else
+            {
+                _campaignMessageBannerElapsed = Math.Min(CampaignBannerUnfurlDuration, _campaignMessageBannerElapsed + dt);
+            }
+        }
+        else
+        {
+            _campaignMessageBannerElapsed = 0f;
+            _campaignLastBannerMessage = string.Empty;
+        }
+
+        int statusKind = _campaignRaid.TrackedTimer > 0f ? 1 : _campaignRaid.SlowTimer > 0f ? 2 : 0;
+        if (statusKind != 0)
+        {
+            if (statusKind != _campaignStatusBannerKind)
+            {
+                _campaignStatusBannerKind = statusKind;
+                _campaignStatusBannerElapsed = Math.Min(CampaignBannerUnfurlDuration, dt);
+            }
+            else
+            {
+                _campaignStatusBannerElapsed = Math.Min(CampaignBannerUnfurlDuration, _campaignStatusBannerElapsed + dt);
+            }
+        }
+        else
+        {
+            _campaignStatusBannerKind = 0;
+            _campaignStatusBannerElapsed = 0f;
+        }
+
+        if (_campaignRaid.LedgerAlertTimer > 0f)
+        {
+            _campaignLedgerBannerElapsed = Math.Min(CampaignBannerUnfurlDuration, _campaignLedgerBannerElapsed + dt);
+        }
+        else
+        {
+            _campaignLedgerBannerElapsed = 0f;
+        }
+
+        int promptKind = !_campaignRaid.IsFinished && _campaignRaid.ActiveLoot != null
+            ? 1
+            : !_campaignRaid.IsFinished && _campaignRaid.ActiveExtraction != null
+                ? 2
+                : 0;
+        if (promptKind != 0)
+        {
+            if (promptKind != _campaignPromptBannerKind)
+            {
+                _campaignPromptBannerKind = promptKind;
+                _campaignPromptBannerElapsed = Math.Min(CampaignBannerUnfurlDuration, dt);
+            }
+            else
+            {
+                _campaignPromptBannerElapsed = Math.Min(CampaignBannerUnfurlDuration, _campaignPromptBannerElapsed + dt);
+            }
+        }
+        else
+        {
+            _campaignPromptBannerKind = 0;
+            _campaignPromptBannerElapsed = 0f;
+        }
+    }
+
     private void UpdateCampaignRaid(
         GameTime gameTime,
         KeyboardState keyboard,
         MouseState mouse)
     {
+        float frameDt = Math.Clamp((float)gameTime.ElapsedGameTime.TotalSeconds, 0f, 0.1f);
         if (_campaignRaid.IsFinished)
         {
+            _campaignResultBannerElapsed = Math.Min(CampaignBannerUnfurlDuration, _campaignResultBannerElapsed + frameDt);
             if (WasPressed(keyboard, Keys.Enter))
             {
                 ContinueCampaignAfterRun();
@@ -29,12 +118,17 @@ public partial class Game1 : Game
             }
             return;
         }
+        _campaignResultBannerElapsed = 0f;
 
         if (WasPressed(keyboard, Keys.Tab))
         {
             _campaignBackpackOpen = !_campaignBackpackOpen;
             _campaignMapOverlayOpen = false;
             _campaignTaskOverlayOpen = false;
+            if (_campaignBackpackOpen)
+            {
+                _uiAnim.TriggerModalOpen();
+            }
             MenuAudio.PlayConfirm();
             return;
         }
@@ -43,6 +137,10 @@ public partial class Game1 : Game
             _campaignMapOverlayOpen = !_campaignMapOverlayOpen;
             _campaignBackpackOpen = false;
             _campaignTaskOverlayOpen = false;
+            if (_campaignMapOverlayOpen)
+            {
+                _uiAnim.TriggerModalOpen();
+            }
             MenuAudio.PlayConfirm();
             return;
         }
@@ -51,6 +149,10 @@ public partial class Game1 : Game
             _campaignTaskOverlayOpen = !_campaignTaskOverlayOpen;
             _campaignBackpackOpen = false;
             _campaignMapOverlayOpen = false;
+            if (_campaignTaskOverlayOpen)
+            {
+                _uiAnim.TriggerModalOpen();
+            }
             MenuAudio.PlayConfirm();
             return;
         }
@@ -112,6 +214,7 @@ public partial class Game1 : Game
         {
             _campaignPauseOpen = true;
             _campaignPauseSelection = 0;
+            _uiAnim.TriggerModalOpen();
             MenuAudio.PlayConfirm();
             return;
         }
@@ -186,6 +289,11 @@ public partial class Game1 : Game
         _campaignRaid.Update(
             (float)gameTime.ElapsedGameTime.TotalSeconds,
             input);
+        UpdateCampaignBannerTimers(frameDt);
+        if (_campaignRaid.IsFinished)
+        {
+            _campaignResultBannerElapsed = Math.Min(CampaignBannerUnfurlDuration, frameDt);
+        }
         if (_campaignRaid.IsFinished && !_campaignResultPersisted)
         {
             _campaignResultPersisted = true;
@@ -908,6 +1016,17 @@ public partial class Game1 : Game
 
     private void DrawCampaignRaidHud()
     {
+        if (!_campaignRaid.IsFinished && _campaignRaid.HealthRatio < 0.30f)
+        {
+            _uiSkin.DrawLowHealthVignette(
+                _spriteBatch,
+                _pixel,
+                ScreenWidth,
+                ScreenHeight,
+                _campaignRaid.HealthRatio,
+                1f);
+        }
+
         CampaignRaidActor player = _campaignRaid.Player;
         RaidFaction faction = GetActiveCampaignFaction();
         Texture2D? factionEmblem = _uiSkin.GetFactionEmblem(faction);
@@ -1044,38 +1163,50 @@ public partial class Game1 : Game
         if (_campaignRaid.TrackedTimer > 0f)
         {
             Rectangle tracked = new(ScreenWidth / 2 - 170, 74, 340, 38);
-            _uiSkin.DrawEventBanner(
+            float statusUnfurl = GetCampaignBannerUnfurl(_campaignStatusBannerElapsed);
+            float textAlpha = Math.Clamp((statusUnfurl - 0.2f) / 0.8f, 0f, 1f);
+            _uiSkin.DrawEventBannerUnfurl(
                 _spriteBatch,
                 _pixel,
                 tracked,
+                statusUnfurl,
                 0.96f,
                 UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.35f));
-            _font.Draw(
-                _spriteBatch,
-                "查 IP · 被定位 " + _campaignRaid.TrackedTimer.ToString("0") + "s",
-                tracked.Center.ToVector2(),
-                0.9f,
-                UiTheme.BoneWhite,
-                true,
-                true);
+            if (textAlpha > 0.01f)
+            {
+                _font.Draw(
+                    _spriteBatch,
+                    "查 IP · 被定位 " + _campaignRaid.TrackedTimer.ToString("0") + "s",
+                    tracked.Center.ToVector2(),
+                    0.9f,
+                    UiTheme.BoneWhite * textAlpha,
+                    true,
+                    true);
+            }
         }
         else if (_campaignRaid.SlowTimer > 0f)
         {
             Rectangle slowed = new(ScreenWidth / 2 - 170, 74, 340, 38);
-            _uiSkin.DrawEventBanner(
+            float statusUnfurl = GetCampaignBannerUnfurl(_campaignStatusBannerElapsed);
+            float textAlpha = Math.Clamp((statusUnfurl - 0.2f) / 0.8f, 0f, 1f);
+            _uiSkin.DrawEventBannerUnfurl(
                 _spriteBatch,
                 _pixel,
                 slowed,
+                statusUnfurl,
                 0.96f,
                 UiTheme.Mix(Color.White, UiTheme.SoulCyan, 0.28f));
-            _font.Draw(
-                _spriteBatch,
-                "明天再搞 · 移速 -20%  " + _campaignRaid.SlowTimer.ToString("0") + "s",
-                slowed.Center.ToVector2(),
-                0.86f,
-                UiTheme.SoulCyan,
-                true,
-                true);
+            if (textAlpha > 0.01f)
+            {
+                _font.Draw(
+                    _spriteBatch,
+                    "明天再搞 · 移速 -20%  " + _campaignRaid.SlowTimer.ToString("0") + "s",
+                    slowed.Center.ToVector2(),
+                    0.86f,
+                    UiTheme.SoulCyan * textAlpha,
+                    true,
+                    true);
+            }
         }
 
         DrawCampaignHotbar();
@@ -1127,35 +1258,46 @@ public partial class Game1 : Game
             Color? bannerTint = isDangerEvent
                 ? UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.28f)
                 : null;
-            _uiSkin.DrawEventBanner(_spriteBatch, _pixel, message, 0.96f, bannerTint);
-            _font.Draw(
-                _spriteBatch,
-                _campaignRaid.Message,
-                message.Center.ToVector2(),
-                0.88f,
-                isDangerEvent ? UiTheme.TarnishedGold : UiTheme.BoneWhite,
-                true,
-                true);
+            float messageUnfurl = GetCampaignBannerUnfurl(_campaignMessageBannerElapsed);
+            float textAlpha = Math.Clamp((messageUnfurl - 0.2f) / 0.8f, 0f, 1f);
+            _uiSkin.DrawEventBannerUnfurl(_spriteBatch, _pixel, message, messageUnfurl, 0.96f, bannerTint);
+            if (textAlpha > 0.01f)
+            {
+                _font.Draw(
+                    _spriteBatch,
+                    _campaignRaid.Message,
+                    message.Center.ToVector2(),
+                    0.88f,
+                    (isDangerEvent ? UiTheme.TarnishedGold : UiTheme.BoneWhite) * textAlpha,
+                    true,
+                    true);
+            }
         }
 
         if (_campaignRaid.LedgerAlertTimer > 0f)
         {
             int ledgerBannerY = _campaignRaid.MessageTimer > 0f ? 174 : 120;
             Rectangle ledgerBanner = new(ScreenWidth / 2 - 270, ledgerBannerY, 540, 42);
-            _uiSkin.DrawEventBanner(
+            float ledgerUnfurl = GetCampaignBannerUnfurl(_campaignLedgerBannerElapsed);
+            float textAlpha = Math.Clamp((ledgerUnfurl - 0.2f) / 0.8f, 0f, 1f);
+            _uiSkin.DrawEventBannerUnfurl(
                 _spriteBatch,
                 _pixel,
                 ledgerBanner,
+                ledgerUnfurl,
                 0.96f,
                 UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.35f));
-            _font.Draw(
-                _spriteBatch,
-                $"黑市账本警报：敌人正在围剿（{_campaignRaid.LedgerAlertTimer:0.0}s）",
-                ledgerBanner.Center.ToVector2(),
-                0.88f,
-                UiTheme.TarnishedGold,
-                true,
-                true);
+            if (textAlpha > 0.01f)
+            {
+                _font.Draw(
+                    _spriteBatch,
+                    $"黑市账本警报：敌人正在围剿（{_campaignRaid.LedgerAlertTimer:0.0}s）",
+                    ledgerBanner.Center.ToVector2(),
+                    0.88f,
+                    UiTheme.TarnishedGold * textAlpha,
+                    true,
+                    true);
+            }
         }
 
         bool hasFullscreenOverlay = _campaignBackpackOpen ||
@@ -1283,6 +1425,23 @@ public partial class Game1 : Game
                 _spriteBatch.Draw(_pixel, new Rectangle(slot.Right - 1, slot.Y, 1, slot.Height), hoverEdge);
             }
 
+            float cooldownRatio = 0f;
+            if (selected && _campaignRaid.Player.FireCooldown > 0f)
+            {
+                float maxCooldown = GetCampaignSlotMaxCooldown(i);
+                cooldownRatio = Math.Clamp(_campaignRaid.Player.FireCooldown / maxCooldown, 0f, 1f);
+            }
+            if (i == 4 && _campaignRaid.ScanRevealTimer > 0f)
+            {
+                cooldownRatio = MathF.Max(
+                    cooldownRatio,
+                    Math.Clamp(_campaignRaid.ScanRevealTimer / 6f, 0f, 1f));
+            }
+            if (cooldownRatio > 0f)
+            {
+                _uiSkin.DrawCooldownWipe(_spriteBatch, _pixel, slot, cooldownRatio);
+            }
+
             _font.Draw(
                 _spriteBatch,
                 (i + 1).ToString(),
@@ -1314,6 +1473,39 @@ public partial class Game1 : Game
                     true);
             }
         }
+    }
+
+    private float GetCampaignSlotMaxCooldown(int slot)
+    {
+        if (slot is 0 or 1 or 2)
+        {
+            return _campaignRaid.GetWeaponSlot(slot) switch
+            {
+                CampaignWeaponKind.Bow => 0.48f,
+                CampaignWeaponKind.Rifle => _campaignRaid.RifleLevel switch
+                {
+                    2 => 0.16f,
+                    1 => 0.20f,
+                    _ => 0.27f
+                },
+                CampaignWeaponKind.HeavyRifle => _campaignRaid.RifleLevel switch
+                {
+                    2 => 0.16f,
+                    1 => 0.20f,
+                    _ => 0.27f
+                },
+                _ => 0.48f
+            };
+        }
+
+        return slot switch
+        {
+            3 => 0.50f,
+            4 => 0.80f,
+            5 => 0.90f,
+            6 => 0.72f,
+            _ => 0.48f
+        };
     }
 
     private string CampaignHotbarWeaponLabel(int slot)
@@ -1378,17 +1570,32 @@ public partial class Game1 : Game
     {
         string text = string.Empty;
         bool isExtraction = false;
+        bool hasProgress = false;
+        float progress = 0f;
+        Color fillColor = UiTheme.TarnishedGold;
+
         if (_campaignRaid.ActiveLoot != null && !_campaignRaid.IsFinished)
         {
-            text = _campaignRaid.SearchProgress > 0f
-                ? "搜刮中 " + (_campaignRaid.SearchProgress / 1.35f * 100f).ToString("0") + "%"
+            hasProgress = _campaignRaid.SearchProgress > 0f;
+            progress = Math.Clamp(_campaignRaid.SearchProgress / 1.35f, 0f, 1f);
+            fillColor = _campaignRaid.ActiveLoot.Kind is RaidLootKind.ServerLog or
+                RaidLootKind.IpDatabase or
+                RaidLootKind.DataShard or
+                RaidLootKind.PhoneRecording
+                ? UiTheme.SoulCyan
+                : UiTheme.TarnishedGold;
+            text = hasProgress
+                ? "搜刮中 " + (progress * 100f).ToString("0") + "%"
                 : "按住 E 搜刮：" + _campaignRaid.ActiveLoot.Label;
         }
         else if (_campaignRaid.ActiveExtraction != null && !_campaignRaid.IsFinished)
         {
             isExtraction = true;
             float totalExtractSeconds = 5.0f + _campaignRaid.ExtraExtractionSeconds;
-            text = _campaignRaid.ExtractionProgress > 0f
+            hasProgress = _campaignRaid.ExtractionProgress > 0f;
+            progress = Math.Clamp(_campaignRaid.ExtractionProgress / Math.Max(0.1f, totalExtractSeconds), 0f, 1f);
+            fillColor = UiTheme.Green;
+            text = hasProgress
                 ? "撤离中 " + _campaignRaid.ExtractionProgress.ToString("0.0") + " / " + totalExtractSeconds.ToString("0.0")
                 : "按住 E 从 " + _campaignRaid.ActiveExtraction.Name + " 撤离";
         }
@@ -1397,21 +1604,38 @@ public partial class Game1 : Game
             return;
         }
 
-        Rectangle prompt = new(ScreenWidth / 2 - 260, ScreenHeight - 144, 520, 48);
-        _uiSkin.DrawEventBanner(
+        Rectangle prompt = hasProgress
+            ? new Rectangle(ScreenWidth / 2 - 260, ScreenHeight - 154, 520, 58)
+            : new Rectangle(ScreenWidth / 2 - 260, ScreenHeight - 144, 520, 48);
+        float promptUnfurl = GetCampaignBannerUnfurl(_campaignPromptBannerElapsed);
+        float textAlpha = Math.Clamp((promptUnfurl - 0.2f) / 0.8f, 0f, 1f);
+        _uiSkin.DrawEventBannerUnfurl(
             _spriteBatch,
             _pixel,
             prompt,
+            promptUnfurl,
             0.96f,
             isExtraction ? UiTheme.Mix(Color.White, UiTheme.Green, 0.25f) : null);
-        _font.Draw(
-            _spriteBatch,
-            text,
-            prompt.Center.ToVector2(),
-            0.9f,
-            isExtraction ? UiTheme.Green : UiTheme.BoneWhite,
-            true,
-            true);
+        if (textAlpha > 0.01f)
+        {
+            Vector2 textPos = hasProgress
+                ? new Vector2(prompt.Center.X, prompt.Y + 20)
+                : prompt.Center.ToVector2();
+            _font.Draw(
+                _spriteBatch,
+                text,
+                textPos,
+                0.9f,
+                (isExtraction ? UiTheme.Green : UiTheme.BoneWhite) * textAlpha,
+                true,
+                true);
+        }
+
+        if (hasProgress && promptUnfurl >= 0.35f)
+        {
+            Rectangle barRect = new(prompt.X + 26, prompt.Bottom - 18, prompt.Width - 52, 10);
+            _uiSkin.DrawProgressBarWithShimmer(_spriteBatch, _pixel, barRect, progress, fillColor, 0.96f);
+        }
     }
 
     private void DrawCampaignDamageVignette()
@@ -1546,7 +1770,7 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(0, 0, ScreenWidth, ScreenHeight),
             UiTheme.WithAlpha(UiTheme.VoidBlack, 0.75f));
-        Rectangle panel = new(390, 154, 500, 380);
+        Rectangle panel = UiAnimator.ScaleRectCentered(new Rectangle(390, 154, 500, 380), _uiAnim.ModalScale);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f, borderPixels: 20);
         _font.Draw(
             _spriteBatch,
@@ -1587,7 +1811,7 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(0, 0, ScreenWidth, ScreenHeight),
             UiTheme.WithAlpha(UiTheme.VoidBlack, 0.72f));
-        Rectangle panel = new(120, 78, 1040, 564);
+        Rectangle panel = UiAnimator.ScaleRectCentered(new Rectangle(120, 78, 1040, 564), _uiAnim.ModalScale);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f, borderPixels: 20);
         RaidFaction faction = GetActiveCampaignFaction();
         Texture2D? factionEmblem = _uiSkin.GetFactionEmblem(faction);
@@ -1619,7 +1843,7 @@ public partial class Game1 : Game
             true);
 
         Rectangle equipment = new(panel.X + 24, panel.Y + 72, 330, 278);
-        Rectangle inventory = new(panel.X + 374, panel.Y + 72, 642, 466);
+        Rectangle inventory = new(panel.X + 374, panel.Y + 72, Math.Max(200, panel.Width - 398), Math.Max(200, panel.Height - 98));
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, equipment, 0.95f, borderPixels: 14);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, inventory, 0.95f, borderPixels: 14);
         _font.Draw(
@@ -1735,7 +1959,7 @@ public partial class Game1 : Game
             true,
             16);
 
-        Rectangle consumables = new(panel.X + 24, panel.Y + 364, 330, 174);
+        Rectangle consumables = new(panel.X + 24, panel.Y + 364, 330, Math.Max(120, panel.Height - 390));
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, consumables, 0.95f, borderPixels: 14);
         _font.Draw(
             _spriteBatch,
@@ -1778,7 +2002,7 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(0, 0, ScreenWidth, ScreenHeight),
             UiTheme.WithAlpha(UiTheme.VoidBlack, 0.75f));
-        Rectangle panel = new(150, 48, 980, 620);
+        Rectangle panel = UiAnimator.ScaleRectCentered(new Rectangle(150, 48, 980, 620), _uiAnim.ModalScale);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f, borderPixels: 20);
         MapStyle style = _campaignRaid.SelectedMapStyle;
         _font.Draw(
@@ -1798,7 +2022,9 @@ public partial class Game1 : Game
             UiTheme.TextMuted,
             true,
             true);
-        Rectangle viewport = new(panel.Center.X - 389, panel.Y + 64, 778, 518);
+        int viewportH = Math.Max(120, panel.Height - 102);
+        int viewportW = Math.Max(180, (int)MathF.Round(viewportH * (778f / 518f)));
+        Rectangle viewport = new(panel.Center.X - viewportW / 2, panel.Y + 64, viewportW, viewportH);
         _spriteBatch.Draw(_pixel, viewport, UiTheme.VoidBlack);
         Color mapBorder = UiTheme.WithAlpha(UiTheme.Border, 0.85f);
         _spriteBatch.Draw(_pixel, new Rectangle(viewport.X, viewport.Y, viewport.Width, 1), mapBorder);
@@ -1907,7 +2133,7 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(0, 0, ScreenWidth, ScreenHeight),
             UiTheme.WithAlpha(UiTheme.VoidBlack, 0.75f));
-        Rectangle panel = new(140, 62, 1000, 596);
+        Rectangle panel = UiAnimator.ScaleRectCentered(new Rectangle(140, 62, 1000, 596), _uiAnim.ModalScale);
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f, borderPixels: 20);
         CampaignChapter? task = _campaignRaid.Chapter;
         _font.Draw(
@@ -2033,22 +2259,28 @@ public partial class Game1 : Game
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, panel, 0.98f, borderPixels: 20);
 
         Rectangle titleBanner = new(panel.Center.X - 310, panel.Y + 22, 620, 62);
-        _uiSkin.DrawEventBanner(
+        float resultUnfurl = GetCampaignBannerUnfurl(_campaignResultBannerElapsed);
+        float titleAlpha = Math.Clamp((resultUnfurl - 0.2f) / 0.8f, 0f, 1f);
+        _uiSkin.DrawEventBannerUnfurl(
             _spriteBatch,
             _pixel,
             titleBanner,
+            resultUnfurl,
             0.94f,
             success
                 ? UiTheme.Mix(Color.White, UiTheme.TarnishedGold, 0.2f)
                 : UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.35f));
-        _font.Draw(
-            _spriteBatch,
-            title,
-            titleBanner.Center.ToVector2(),
-            2.6f,
-            accent,
-            true,
-            true);
+        if (titleAlpha > 0.01f)
+        {
+            _font.Draw(
+                _spriteBatch,
+                title,
+                titleBanner.Center.ToVector2(),
+                2.6f,
+                accent * titleAlpha,
+                true,
+                true);
+        }
 
         RaidFaction faction = GetActiveCampaignFaction();
         Texture2D? emblem = _uiSkin.GetFactionEmblem(faction);

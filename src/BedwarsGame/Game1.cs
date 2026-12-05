@@ -59,6 +59,8 @@ public partial class Game1 : Game
     private bool _rainInitialized;
     private readonly List<AmbientParticle> _ambientParticles = new();
     private readonly UiAnimator _uiAnim = new(ScreenWidth, ScreenHeight);
+    private UiMode _lastWorldUi = UiMode.None;
+    private GameMode _lastWorldMode = GameMode.Menu;
     private readonly Random _ambientRandom = new();
     private MapStyle _ambientMapStyle;
     private bool _ambientInitialized;
@@ -569,6 +571,7 @@ public partial class Game1 : Game
                 : 0f;
             _uiAnim.UpdateBedwarsHp(frameDt, bwHp, _world.Controlled.Alive);
             _uiAnim.UpdateBedwarsHotbar(_world.Controlled.SelectedItem);
+            _uiAnim.UpdateResources(frameDt, _world.Controlled.Iron, _world.Controlled.Gold, _world.Controlled.Diamond);
         }
 
         KeyboardState keyboard = Keyboard.GetState();
@@ -784,6 +787,22 @@ public partial class Game1 : Game
         }
 
         UpdateLanNetwork(gameTime, keyboard, mouse);
+        if (_world.Mode != _lastWorldMode)
+        {
+            if (_world.Mode == GameMode.Lobby)
+            {
+                _uiAnim.TriggerModalOpen();
+            }
+            _lastWorldMode = _world.Mode;
+        }
+        if (_world.Ui != _lastWorldUi)
+        {
+            if (_world.Ui != UiMode.None)
+            {
+                _uiAnim.TriggerModalOpen();
+            }
+            _lastWorldUi = _world.Ui;
+        }
         _previousKeyboard = keyboard;
         _previousMouse = mouse;
         UpdateRain(gameTime);
@@ -797,86 +816,93 @@ public partial class Game1 : Game
         if (_introActive)
         {
             DrawIntro();
-            base.Draw(gameTime);
-            return;
         }
-
-        if (_campaignRaid.IsActive)
+        else if (_campaignRaid.IsActive)
         {
             GraphicsDevice.Clear(CampaignMapTheme.Background(_campaignRaid.SelectedMapStyle));
             DrawCampaignRaid();
-            base.Draw(gameTime);
-            return;
-        }
-
-        GraphicsDevice.Clear(_world.FinalBattleStarted
-            ? MapTheme.FinalSky(_world.SelectedMapStyle)
-            : MapTheme.Sky(_world.SelectedMapStyle));
-
-        if (_world.Mode == GameMode.Menu)
-        {
-            _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
-            DrawMainMenu();
-            if (IsCorruptedCampaignSaveInterceptActive())
-            {
-                DrawCorruptedCampaignSaveModal();
-            }
-            _spriteBatch.End();
-            base.Draw(gameTime);
-            return;
-        }
-
-        if (_world.Mode == GameMode.Lobby)
-        {
-            _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
-            DrawLanLobby();
-            _spriteBatch.End();
-            base.Draw(gameTime);
-            return;
-        }
-
-        Vector2 camera = GetCameraPosition();
-        Matrix transform = Matrix.CreateTranslation(-camera.X, -camera.Y, 0f);
-
-        _spriteBatch.Begin(
-            SpriteSortMode.Deferred,
-            BlendState.AlphaBlend,
-            SamplerState.PointClamp,
-            null,
-            null,
-            null,
-            transform);
-
-        DrawWorld();
-        _spriteBatch.End();
-
-        _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
-        DrawAmbient();
-        DrawRain();
-        DrawDamageVignette();
-        _spriteBatch.End();
-
-        _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
-        if (_world.Mode == GameMode.Playing)
-        {
-            DrawHud();
-        }
-        else if (_world.Mode == GameMode.Spectating)
-        {
-            DrawSpectatorOverlay();
         }
         else
         {
-            DrawGameOver();
+            GraphicsDevice.Clear(_world.FinalBattleStarted
+                ? MapTheme.FinalSky(_world.SelectedMapStyle)
+                : MapTheme.Sky(_world.SelectedMapStyle));
+
+            if (_world.Mode == GameMode.Menu)
+            {
+                _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
+                DrawMainMenu();
+                if (IsCorruptedCampaignSaveInterceptActive())
+                {
+                    DrawCorruptedCampaignSaveModal();
+                }
+                _spriteBatch.End();
+            }
+            else if (_world.Mode == GameMode.Lobby)
+            {
+                _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
+                DrawLanLobby();
+                _spriteBatch.End();
+            }
+            else
+            {
+                Vector2 camera = GetCameraPosition();
+                Matrix transform = Matrix.CreateTranslation(-camera.X, -camera.Y, 0f);
+
+                _spriteBatch.Begin(
+                    SpriteSortMode.Deferred,
+                    BlendState.AlphaBlend,
+                    SamplerState.PointClamp,
+                    null,
+                    null,
+                    null,
+                    transform);
+
+                DrawWorld();
+                _spriteBatch.End();
+
+                _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
+                DrawAmbient();
+                DrawRain();
+                DrawDamageVignette();
+                _spriteBatch.End();
+
+                _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
+                if (_world.Mode == GameMode.Playing)
+                {
+                    DrawHud();
+                }
+                else if (_world.Mode == GameMode.Spectating)
+                {
+                    DrawSpectatorOverlay();
+                }
+                else
+                {
+                    DrawGameOver();
+                }
+                if (_world.Ui == UiMode.None)
+                {
+                    DrawAnnouncement();
+                    DrawKillFeed();
+                    DrawScoreboard();
+                }
+                DrawDebugConsole();
+                _spriteBatch.End();
+            }
         }
-        if (_world.Ui == UiMode.None)
+
+        if (_uiAnim.IsSceneTransitionActive)
         {
-            DrawAnnouncement();
-            DrawKillFeed();
-            DrawScoreboard();
+            _spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
+            _uiSkin.DrawSceneTransitionCurtain(
+                _spriteBatch,
+                _pixel,
+                ScreenWidth,
+                ScreenHeight,
+                _uiAnim.SceneTransitionAlpha,
+                _uiAnim.SceneTransitionLineProgress);
+            _spriteBatch.End();
         }
-        DrawDebugConsole();
-        _spriteBatch.End();
 
         base.Draw(gameTime);
     }

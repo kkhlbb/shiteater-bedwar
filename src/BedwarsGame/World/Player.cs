@@ -32,6 +32,7 @@ public sealed class Player
     public bool IsBot;
     public bool IsControlled;
     public BotRole Role { get; set; } = BotRole.None;
+    public PlayerModelKind Model { get; set; } = PlayerModelKind.Vanguard;
 
     public bool IsGuard
     {

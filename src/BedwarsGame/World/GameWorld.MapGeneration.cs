@@ -257,7 +257,8 @@ public sealed partial class GameWorld
         string playerName,
         GameSessionType sessionType,
         bool includeAi,
-        int networkPlayerId)
+        int networkPlayerId,
+        PlayerModelKind playerModel = PlayerModelKind.Vanguard)
     {
         bool tutorial = sessionType == GameSessionType.Tutorial;
         Controlled = new Player
@@ -265,6 +266,7 @@ public sealed partial class GameWorld
             Name = playerName,
             NetworkId = networkPlayerId,
             Team = playerTeam,
+            Model = playerModel,
             Position = FindNearestSafePosition(BaseSpawns[playerTeam]),
             IsControlled = true,
             Alive = true,
@@ -309,6 +311,7 @@ public sealed partial class GameWorld
             {
                 Name = "训练间谍",
                 Team = dummyTeam,
+                Model = PlayerModelInfo.ForBotRole(BotRole.Spy),
                 Position = dummyPosition + new Vector2(124f, 0f),
                 Alive = true,
                 NoRespawn = true,
@@ -355,6 +358,7 @@ public sealed partial class GameWorld
                     MaxHealth = 100f,
                     Health = 100f
                 };
+                bot.Model = PlayerModelInfo.ForBotRole(bot.Role);
                 Players.Add(bot);
             }
         }
@@ -404,6 +408,7 @@ public sealed partial class GameWorld
                     MaxHealth = 100f,
                     Health = 100f
                 };
+                bot.Model = PlayerModelInfo.ForBotRole(bot.Role);
                 Players.Add(bot);
             }
         }

@@ -103,12 +103,16 @@ public sealed class BedwarsMatchServer
         string? hostName,
         TeamColor hostTeam,
         MapStyle mapStyle,
-        GameDifficulty difficulty)
+        GameDifficulty difficulty,
+        PlayerModelKind hostModel = PlayerModelKind.Vanguard)
     {
         string sanitizedName = SanitizePlayerName(hostName);
         TeamColor safeTeam = Enum.IsDefined(typeof(TeamColor), hostTeam)
             ? hostTeam
             : TeamColor.Red;
+        PlayerModelKind safeModel = Enum.IsDefined(typeof(PlayerModelKind), hostModel)
+            ? hostModel
+            : PlayerModelKind.Vanguard;
 
         SelectedMapStyle = mapStyle;
         Difficulty = difficulty;
@@ -123,6 +127,7 @@ public sealed class BedwarsMatchServer
             PlayerId = 0,
             Name = sanitizedName,
             Team = safeTeam,
+            Model = safeModel,
             IsHost = true
         };
 
@@ -133,7 +138,8 @@ public sealed class BedwarsMatchServer
             SelectedMapStyle,
             includeAi: false,
             networkPlayerId: 0,
-            difficulty: Difficulty);
+            difficulty: Difficulty,
+            playerModel: safeModel);
         _world.Mode = GameMode.Lobby;
 
         BroadcastLobbyState();
@@ -141,7 +147,26 @@ public sealed class BedwarsMatchServer
 
     public bool TrySetHostTeam(TeamColor team)
     {
-        return HandleLobbyChoice(0, new LobbyChoiceMessage { Team = team });
+        PlayerModelKind currentModel = _lobbyPlayers.TryGetValue(0, out LobbyPlayerMessage? hostPlayer)
+            ? hostPlayer.Model
+            : PlayerModelKind.Vanguard;
+        return HandleLobbyChoice(0, new LobbyChoiceMessage
+        {
+            Team = team,
+            Model = currentModel
+        });
+    }
+
+    public bool SetHostModel(PlayerModelKind model)
+    {
+        TeamColor currentTeam = _lobbyPlayers.TryGetValue(0, out LobbyPlayerMessage? hostPlayer)
+            ? hostPlayer.Team
+            : TeamColor.Red;
+        return HandleLobbyChoice(0, new LobbyChoiceMessage
+        {
+            Team = currentTeam,
+            Model = model
+        });
     }
 
     public void ProcessMessage(NetworkEnvelope message)
@@ -178,6 +203,9 @@ public sealed class BedwarsMatchServer
         }
 
         string playerName = SanitizePlayerName(msg.Name);
+        PlayerModelKind requestedModel = Enum.IsDefined(typeof(PlayerModelKind), msg.Model)
+            ? msg.Model
+            : PlayerModelKind.Vanguard;
         if (!TryChooseAvailableTeam(out TeamColor assignedTeam))
         {
             _lan?.RejectAndDisconnect(clientId, "房间队伍已满，无法加入");
@@ -186,12 +214,13 @@ public sealed class BedwarsMatchServer
 
         if (MatchStarted)
         {
-            Player joinedPlayer = _world.AddNetworkPlayer(clientId, playerName, assignedTeam);
+            Player joinedPlayer = _world.AddNetworkPlayer(clientId, playerName, assignedTeam, requestedModel);
             _lobbyPlayers[clientId] = new LobbyPlayerMessage
             {
                 PlayerId = clientId,
                 Name = playerName,
                 Team = assignedTeam,
+                Model = requestedModel,
                 IsHost = false
             };
 
@@ -216,6 +245,7 @@ public sealed class BedwarsMatchServer
                 {
                     MapStyle = SelectedMapStyle,
                     Team = assignedTeam,
+                    Model = requestedModel,
                     Difficulty = Difficulty,
                     HasSpawn = true,
                     SpawnX = joinedPlayer.Position.X,
@@ -232,6 +262,7 @@ public sealed class BedwarsMatchServer
             PlayerId = clientId,
             Name = playerName,
             Team = assignedTeam,
+            Model = requestedModel,
             IsHost = false
         };
 
@@ -260,7 +291,8 @@ public sealed class BedwarsMatchServer
             return false;
         }
 
-        if (!Enum.IsDefined(typeof(TeamColor), choice.Team))
+        if (!Enum.IsDefined(typeof(TeamColor), choice.Team) ||
+            !Enum.IsDefined(typeof(PlayerModelKind), choice.Model))
         {
             return false;
         }
@@ -270,18 +302,29 @@ public sealed class BedwarsMatchServer
             return false;
         }
 
-        if (player.Team == choice.Team)
+        bool teamChanged = player.Team != choice.Team;
+        bool modelChanged = player.Model != choice.Model;
+        if (!teamChanged && !modelChanged)
         {
             return true;
         }
 
-        int targetTeamCount = _lobbyPlayers.Values.Count(p => p.Team == choice.Team);
-        if (targetTeamCount >= MaxPlayersPerTeam)
+        if (teamChanged)
         {
-            return false;
+            int targetTeamCount = _lobbyPlayers.Values.Count(p => p.Team == choice.Team);
+            if (targetTeamCount >= MaxPlayersPerTeam)
+            {
+                return false;
+            }
+            player.Team = choice.Team;
         }
 
-        player.Team = choice.Team;
+        player.Model = choice.Model;
+        if (clientId == 0 && _world.Controlled.NetworkId == 0)
+        {
+            _world.Controlled.Model = player.Model;
+        }
+
         BroadcastLobbyState();
         return true;
     }
@@ -338,6 +381,9 @@ public sealed class BedwarsMatchServer
         TeamColor hostTeam = _lobbyPlayers.TryGetValue(0, out LobbyPlayerMessage? hostPlayer)
             ? hostPlayer.Team
             : TeamColor.Red;
+        PlayerModelKind hostModel = hostPlayer != null && Enum.IsDefined(typeof(PlayerModelKind), hostPlayer.Model)
+            ? hostPlayer.Model
+            : PlayerModelKind.Vanguard;
 
         if (_lobbyPlayers.TryGetValue(0, out LobbyPlayerMessage? hostEntry))
         {
@@ -351,11 +397,12 @@ public sealed class BedwarsMatchServer
             SelectedMapStyle,
             includeAi: false,
             networkPlayerId: 0,
-            difficulty: Difficulty);
+            difficulty: Difficulty,
+            playerModel: hostModel);
 
         foreach (LobbyPlayerMessage player in _lobbyPlayers.Values.Where(player => player.PlayerId != 0))
         {
-            _world.AddNetworkPlayer(player.PlayerId, player.Name, player.Team);
+            _world.AddNetworkPlayer(player.PlayerId, player.Name, player.Team, player.Model);
         }
 
         _world.FillMissingPlayersWithAi();
@@ -371,6 +418,7 @@ public sealed class BedwarsMatchServer
                 {
                     MapStyle = SelectedMapStyle,
                     Team = player.Team,
+                    Model = player.Model,
                     Difficulty = Difficulty,
                     HasSpawn = networkPlayer != null,
                     SpawnX = networkPlayer?.Position.X ?? 0f,
@@ -505,6 +553,7 @@ public sealed class BedwarsMatchServer
                 NetworkId = player.NetworkId,
                 Name = player.Name,
                 Team = player.Team,
+                Model = player.Model,
                 X = player.Position.X,
                 Y = player.Position.Y,
                 FacingX = player.Facing.X,

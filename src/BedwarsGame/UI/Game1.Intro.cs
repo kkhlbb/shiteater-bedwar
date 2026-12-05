@@ -36,6 +36,7 @@ public partial class Game1 : Game
     private static readonly Color IntroEmberOrange = new(255, 138, 56);
 
     private bool _introActive = true;
+    private bool _introFinishing;
     private float _introTimer;
     private Texture2D? _introBridgeTexture;
     private Texture2D? _introBedRaidTexture;
@@ -75,6 +76,7 @@ public partial class Game1 : Game
     private void StartIntroSequence()
     {
         _introActive = true;
+        _introFinishing = false;
         _introTimer = 0f;
         Song? introSong = _finalMusic ?? _menuMusic;
         if (introSong != null)
@@ -95,16 +97,23 @@ public partial class Game1 : Game
 
     private void FinishIntroSequence()
     {
-        if (!_introActive)
+        if (!_introActive || _introFinishing)
         {
             return;
         }
 
-        _introActive = false;
-        _introTimer = 0f;
-        _menuBackgroundFade = 0f;
+        _introFinishing = true;
         MenuAudio.PlayConfirm();
-        PlayMenuMusic();
+        _uiAnim.TriggerSceneTransition(() =>
+        {
+            _introActive = false;
+            _introFinishing = false;
+            _introTimer = 0f;
+            _menuBackgroundFade = 0f;
+            _uiAnim.TriggerPageTransition();
+            _uiAnim.TriggerModalOpen();
+            PlayMenuMusic();
+        });
     }
 
     private void UpdateIntro(GameTime gameTime, KeyboardState keyboard, MouseState mouse)

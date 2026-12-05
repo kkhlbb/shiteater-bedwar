@@ -116,6 +116,7 @@ public enum MenuPage
     MapSelect,
     DifficultySelect,
     TeamSelect,
+    ModelSelect,
     CampaignMenu,
     CampaignFactionSelect,
     CampaignSelect,
@@ -143,6 +144,73 @@ public enum MapStyle
     Desert,
     Frozen,
     Nether
+}
+
+public enum PlayerModelKind
+{
+    Vanguard = 0,
+    Shadow = 1,
+    Engineer = 2,
+    Ranger = 3
+}
+
+public static class PlayerModelInfo
+{
+    public static readonly PlayerModelKind[] All =
+    {
+        PlayerModelKind.Vanguard,
+        PlayerModelKind.Shadow,
+        PlayerModelKind.Engineer,
+        PlayerModelKind.Ranger
+    };
+
+    public static string Name(PlayerModelKind model)
+    {
+        return model switch
+        {
+            PlayerModelKind.Vanguard => "重甲卫士",
+            PlayerModelKind.Shadow => "暗影潜行者",
+            PlayerModelKind.Engineer => "信标工匠",
+            PlayerModelKind.Ranger => "虚空游侠",
+            _ => "重甲卫士"
+        };
+    }
+
+    public static string Title(PlayerModelKind model)
+    {
+        return model switch
+        {
+            PlayerModelKind.Vanguard => "板甲与披风",
+            PlayerModelKind.Shadow => "兜帽与面罩",
+            PlayerModelKind.Engineer => "护目镜与背包",
+            PlayerModelKind.Ranger => "轻甲围巾与羽饰",
+            _ => "板甲与披风"
+        };
+    }
+
+    public static string Description(PlayerModelKind model)
+    {
+        return model switch
+        {
+            PlayerModelKind.Vanguard => "身披厚重肩甲与队伍披风的前线守卫，轮廓沉稳醒目。",
+            PlayerModelKind.Shadow => "深色兜帽与战术面罩装束的潜行专家，适合侦察与突袭。",
+            PlayerModelKind.Engineer => "佩戴战术护目镜与信标工具背包的工匠，擅长搭桥与部署。",
+            PlayerModelKind.Ranger => "轻便围巾与羽饰头盔装束的游侠，身形灵动利落。",
+            _ => string.Empty
+        };
+    }
+
+    public static PlayerModelKind ForBotRole(BotRole role)
+    {
+        return role switch
+        {
+            BotRole.Guard => PlayerModelKind.Vanguard,
+            BotRole.Spy => PlayerModelKind.Shadow,
+            BotRole.BeaconPlanter => PlayerModelKind.Engineer,
+            BotRole.ResourceCollector => PlayerModelKind.Ranger,
+            _ => PlayerModelKind.Vanguard
+        };
+    }
 }
 
 public enum UiMode
