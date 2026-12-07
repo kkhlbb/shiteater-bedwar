@@ -1807,53 +1807,54 @@ public partial class Game1 : Game
         _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, voucherChip, 0.94f, borderPixels: 8);
         Rectangle voucherIconRect = new(voucherChip.X + 8, voucherChip.Y + 5, 22, 22);
         _uiSkin.DrawIconFit(_spriteBatch, _uiSkin.IconInsuranceVoucher, voucherIconRect, Color.White);
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             "保险凭证 " + _campaignProgress.InsuranceTokens +
             (_campaignProgress.InsuranceEnabled ? " · 开启" : " · 关闭"),
-            new Vector2(voucherChip.X + 36, voucherChip.Y + 8),
-            0.7f,
+            new Rectangle(voucherChip.X + 34, voucherChip.Y, voucherChip.Width - 40, voucherChip.Height),
+            0.72f,
             _campaignProgress.InsuranceEnabled ? UiTheme.TarnishedGold : UiTheme.TextMuted,
-            false,
-            true);
+            TextAlign.Left,
+            paddingX: 0f,
+            shadow: true);
 
         _font.Draw(
             _spriteBatch,
             "NEXTGEN",
-            new Vector2(ScreenWidth / 2f + 4f, 30f),
-            2.55f,
+            new Vector2(ScreenWidth / 2f + 3f, 34f),
+            1.75f,
             UiTheme.WithAlpha(UiTheme.VoidBlack, 0.8f),
             true,
             true);
         _font.Draw(
             _spriteBatch,
             "NEXTGEN",
-            new Vector2(ScreenWidth / 2f, 27f),
-            2.55f,
+            new Vector2(ScreenWidth / 2f, 31f),
+            1.75f,
             UiTheme.BoneWhite,
             true,
             true);
         _font.Draw(
             _spriteBatch,
             "OFFLINE INCIDENT",
-            new Vector2(ScreenWidth / 2f + 5f, 86f),
-            3.05f,
+            new Vector2(ScreenWidth / 2f + 4f, 84f),
+            2.45f,
             UiTheme.WithAlpha(UiTheme.VoidBlack, 0.85f),
             true,
             true);
         _font.Draw(
             _spriteBatch,
             "OFFLINE INCIDENT",
-            new Vector2(ScreenWidth / 2f, 81f),
-            3.05f,
+            new Vector2(ScreenWidth / 2f, 80f),
+            2.45f,
             UiTheme.BoneWhite,
             true,
             true);
         _font.Draw(
             _spriteBatch,
             "离 线 事 故",
-            new Vector2(ScreenWidth / 2f, 139f),
-            1.35f,
+            new Vector2(ScreenWidth / 2f, 138f),
+            1.28f,
             accent,
             true,
             true);
@@ -1862,21 +1863,19 @@ public partial class Game1 : Game
             new Rectangle(ScreenWidth / 2 - 260, 166, 520, 2),
             UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.5f));
 
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "PvE 区域",
-            new Vector2(ScreenWidth - 42, 34),
-            0.9f,
+            ScreenWidth - 28,
+            26,
+            0.88f,
             UiTheme.TextMuted,
-            true,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             CampaignFactionDisplayName(_activeCampaignFaction),
-            new Vector2(ScreenWidth - 42, 61),
-            1.1f,
+            ScreenWidth - 28,
+            54,
+            1.08f,
             accent,
-            true,
             true);
 
         Rectangle banner = new(ScreenWidth / 2 - 300, 196, 600, 92);
@@ -1902,37 +1901,37 @@ public partial class Game1 : Game
                 new Rectangle(banner.X + 36, banner.Y + 32, 30, 28),
                 accent);
         }
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             "OFFLINE  INCIDENT",
-            new Vector2(banner.X + 96, banner.Y + 16),
-            1.18f,
+            new Vector2(banner.X + 96, banner.Y + 18),
+            banner.Width - 220,
+            1.1f,
             UiTheme.BoneWhite,
             false,
             true);
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             "独立阵营档案 · " + CampaignFactionSubtitle(_activeCampaignFaction),
-            new Vector2(banner.X + 96, banner.Y + 47),
-            0.72f,
+            new Vector2(banner.X + 96, banner.Y + 50),
+            banner.Width - 220,
+            0.76f,
             UiTheme.TextMuted,
             false,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "任务 " + completedTasks + " / " + totalTasks,
-            new Vector2(banner.Right - 32, banner.Y + 18),
-            0.82f,
+            banner.Right - 22,
+            banner.Y + 20,
+            0.84f,
             UiTheme.BoneWhite,
-            true,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "Lv." + _campaignProgress.Level,
-            new Vector2(banner.Right - 32, banner.Y + 48),
-            0.86f,
+            banner.Right - 22,
+            banner.Y + 50,
+            0.88f,
             UiTheme.TarnishedGold,
-            true,
             true);
 
         List<MenuItem> items = GetMenuItems();
@@ -1961,24 +1960,26 @@ public partial class Game1 : Game
                     new Rectangle(bounds.X + 56, bounds.Y + 6, 24, 24),
                     Color.White);
             }
-            _font.Draw(
+            _font.DrawInBox(
                 _spriteBatch,
                 items[i].Label,
-                new Vector2(bounds.Center.X, bounds.Center.Y),
-                selected ? 1.56f : 1.32f,
+                bounds,
+                selected ? 1.28f : 1.12f,
                 selected ? UiTheme.BoneWhite : UiTheme.TextMuted,
-                true,
-                true);
+                TextAlign.Center,
+                paddingX: 54f,
+                shadow: true);
         }
 
         if (activeTask != null)
         {
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 "当前任务：" + activeTask.Name +
                 "  ·  " + CampaignMapInfo.Name(activeTask.MapStyle),
                 new Vector2(ScreenWidth / 2f, 594f),
-                0.78f,
+                ScreenWidth - 80,
+                0.82f,
                 UiTheme.TarnishedGold,
                 true,
                 true);
@@ -1992,33 +1993,36 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(0, ScreenHeight - 38, ScreenWidth, 1),
             UiTheme.WithAlpha(UiTheme.Border, 0.65f));
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             "NEXTGEN BEDWARS · CAMPAIGN",
-            new Vector2(20, ScreenHeight - 25),
-            0.68f,
+            new Rectangle(20, ScreenHeight - 38, 360, 38),
+            0.72f,
             UiTheme.TarnishedGold,
-            false,
-            true);
+            TextAlign.Left,
+            paddingX: 0f,
+            shadow: true);
         bool hasEndingOutro = GetCampaignEndingOutroLines() != null;
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             hasEndingOutro
                 ? "W/S 选择   回车确认   [V] 重温结局演出   ESC 返回"
                 : "W/S 选择   回车确认   ESC 返回",
-            new Vector2(ScreenWidth - 24, ScreenHeight - 25),
-            0.7f,
+            ScreenWidth - 20,
+            ScreenHeight - 19,
+            0.74f,
             hasEndingOutro ? UiTheme.TarnishedGold : UiTheme.TextMuted,
             true,
-            true);
+            verticallyCentered: true,
+            maxWidth: ScreenWidth - 400);
 
         if (_menuStatusTimer > 0f)
         {
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 _menuStatus,
                 new Vector2(ScreenWidth / 2f, 632f),
-                0.72f,
+                ScreenWidth - 80,
+                0.76f,
                 UiTheme.TarnishedGold,
                 true,
                 true);
@@ -2087,13 +2091,12 @@ public partial class Game1 : Game
             accent,
             false,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "ESC 返回战役菜单",
-            new Vector2(ScreenWidth - 32, 38),
-            0.78f,
+            ScreenWidth - 28,
+            38,
+            0.8f,
             UiTheme.TextMuted,
-            true,
             true);
 
         if (_selectedCampaign == null)
@@ -2128,18 +2131,20 @@ public partial class Game1 : Game
                 UiTheme.TextMuted,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 task.Name,
-                new Vector2(row.X + 54, row.Y + 8),
-                0.9f,
+                new Vector2(row.X + 52, row.Y + 8),
+                row.Width - 136,
+                0.88f,
                 selected ? UiTheme.BoneWhite : UiTheme.TextMuted,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 CampaignMapInfo.Name(task.MapStyle),
-                new Vector2(row.X + 54, row.Y + 36),
+                new Vector2(row.X + 52, row.Y + 36),
+                row.Width - 70,
                 0.68f,
                 taskColor,
                 false,
@@ -2161,11 +2166,12 @@ public partial class Game1 : Game
             _selectedCampaign.Chapters[_campaignTaskSelection];
         Color selectedColor = CampaignMapInfo.Color(selectedTask.MapStyle);
         bool selectedCompleted = _campaignProgress.IsMissionCompleted(selectedTask.Id);
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             selectedTask.Name,
             new Vector2(detailPanel.X + 28, detailPanel.Y + 22),
-            1.55f,
+            detailPanel.Width - 56,
+            1.5f,
             UiTheme.BoneWhite,
             false,
             true);
@@ -2228,18 +2234,18 @@ public partial class Game1 : Game
             UiTheme.TarnishedGold,
             false,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             selectedCompleted
                 ? "状态：已完成，可重复部署"
                 : selectedTask.Id == _campaignProgress.ActiveMissionId
                     ? "状态：当前追踪任务"
                     : "状态：可接取",
-            new Vector2(detailPanel.Right - 30, detailPanel.Y + 390),
+            detailPanel.Right - 30,
+            detailPanel.Y + 390,
             0.82f,
             selectedCompleted ? UiTheme.Green : UiTheme.TextMuted,
             true,
-            true);
+            maxWidth: detailPanel.Width - 240);
 
         bool hasBriefing = selectedTask.BriefingLines != null &&
                            selectedTask.BriefingLines.Count > 0;
@@ -2306,13 +2312,12 @@ public partial class Game1 : Game
             UiTheme.TarnishedGold,
             true,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "ESC 返回",
-            new Vector2(ScreenWidth - 30, 32),
-            0.78f,
+            ScreenWidth - 28,
+            32,
+            0.8f,
             UiTheme.TextMuted,
-            true,
             true);
 
         float modalScale = _uiAnim.ModalScale;
@@ -2354,32 +2359,33 @@ public partial class Game1 : Game
                 _pixel,
                 new Rectangle(node.X + 22, node.Y + 22, 18, 18),
                 color);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 CampaignMapInfo.Name(style),
                 new Vector2(node.X + 54, node.Y + 13),
-                1.08f,
+                taskMap ? node.Width - 196 : node.Width - 72,
+                1.05f,
                 selected ? UiTheme.BoneWhite : UiTheme.TextMuted,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 "危险等级 " + CampaignMapInfo.Danger(style) +
                 "   " + CampaignMapInfo.Extractions(style),
                 new Vector2(node.X + 54, node.Y + 48),
+                node.Width - 72,
                 0.72f,
                 color,
                 false,
                 true);
             if (taskMap)
             {
-                _font.Draw(
-                    _spriteBatch,
+                DrawTextRightAligned(
                     "当前任务目标地图",
-                    new Vector2(node.Right - 18, node.Y + 14),
+                    node.Right - 16,
+                    node.Y + 16,
                     0.68f,
                     UiTheme.TarnishedGold,
-                    true,
                     true);
             }
         }
@@ -2513,13 +2519,12 @@ public partial class Game1 : Game
             UiTheme.TarnishedGold,
             true,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "ESC 返回",
-            new Vector2(ScreenWidth - 34, 42),
-            0.88f,
+            ScreenWidth - 28,
+            40,
+            0.86f,
             UiTheme.TextMuted,
-            true,
             true);
 
         for (int i = 0; i < 3; i++)
@@ -2614,35 +2619,38 @@ public partial class Game1 : Game
 
             Rectangle info = new(card.X + 18, card.Y + 334, card.Width - 36, 130);
             _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, info, 0.88f, borderPixels: 8);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 campaign?.Name ?? CampaignFactionDisplayName(faction),
                 new Vector2(info.X + 14, info.Y + 10),
+                info.Width - 28,
                 0.86f,
                 UiTheme.BoneWhite,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 "Lv." + profile.Level +
                 "   任务 " + profile.CompletedMissionIds.Count + "/5" +
                 "   撤离 " + profile.SuccessfulExtractions,
                 new Vector2(info.X + 14, info.Y + 38),
+                info.Width - 28,
                 0.72f,
                 UiTheme.TextMuted,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 "铁 " + profile.Iron +
                 "   金 " + profile.Gold +
                 "   钻 " + profile.Diamond,
                 new Vector2(info.X + 14, info.Y + 64),
+                info.Width - 28,
                 0.72f,
                 UiTheme.TarnishedGold,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 "仓库装备 " +
                 (profile.StoneSwordCount + profile.IronSwordCount +
@@ -2652,15 +2660,17 @@ public partial class Game1 : Game
                  profile.BasicSupplyCount + profile.AssaultSupplyCount +
                  profile.HeavySupplyCount),
                 new Vector2(info.X + 14, info.Y + 90),
+                info.Width - 28,
                 0.72f,
                 UiTheme.SoulCyan,
                 false,
                 true);
 
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 CampaignFactionDescription(faction),
-                new Vector2(card.X + 24, card.Y + 310),
+                new Vector2(card.X + 20, card.Y + 308),
+                card.Width - 40,
                 0.72f,
                 UiTheme.TextMuted,
                 false,
@@ -2706,10 +2716,11 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(0, ScreenHeight - 42, ScreenWidth, 1),
             UiTheme.WithAlpha(UiTheme.Border, 0.65f));
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             "A/D 或方向键选择   1/2/3 快速进入   回车确认   ESC 返回主菜单",
-            new Vector2(ScreenWidth / 2f, ScreenHeight - 25),
+            new Vector2(ScreenWidth / 2f, ScreenHeight - 21f),
+            ScreenWidth - 64,
             0.78f,
             UiTheme.TextMuted,
             true,
@@ -2829,14 +2840,14 @@ public partial class Game1 : Game
             factionColor,
             false,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "A/D 切换商人   1-5 快速选择   W/S 选择商品   回车购买   ESC 返回",
-            new Vector2(ScreenWidth - 28, 36),
+            ScreenWidth - 28,
+            16,
             0.72f,
             UiTheme.TextMuted,
             true,
-            true);
+            maxWidth: ScreenWidth - 260);
 
         int completedTasks = _campaignProgress.CompletedMissionIds.Count;
         for (int i = 0; i < CampaignMerchantTypes.Length; i++)
@@ -2889,21 +2900,23 @@ public partial class Game1 : Game
                 _spriteBatch.Draw(_pixel, new Rectangle(merchantPortraitSlot.X, merchantPortraitSlot.Y, 1, merchantPortraitSlot.Height), goldFrame);
                 _spriteBatch.Draw(_pixel, new Rectangle(merchantPortraitSlot.Right - 1, merchantPortraitSlot.Y, 1, merchantPortraitSlot.Height), goldFrame);
             }
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 CampaignMerchantCatalog.Name(merchant),
                 new Vector2(tab.X + 74, tab.Y + 13),
-                1.0f,
+                tab.Width - 104,
+                0.98f,
                 unlocked ? UiTheme.BoneWhite : UiTheme.TextMuted,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 unlocked
                     ? CampaignMerchantCatalog.Description(merchant)
                     : requirement,
                 new Vector2(tab.X + 74, tab.Y + 42),
-                0.65f,
+                tab.Width - 88,
+                0.66f,
                 unlocked ? UiTheme.TextMuted : UiTheme.CrimsonBlood,
                 false,
                 true);
@@ -3006,18 +3019,20 @@ public partial class Game1 : Game
                     GetCampaignStashItemIcon(offer.Group, offer.Variant),
                     1f,
                     5);
-                _font.Draw(
+                _font.DrawFitted(
                     _spriteBatch,
                     offer.Name,
                     new Vector2(row.X + 58, row.Y + 9),
-                    0.94f,
+                    row.Width - 200,
+                    0.92f,
                     UiTheme.BoneWhite,
                     false,
                     true);
-                _font.Draw(
+                _font.DrawFitted(
                     _spriteBatch,
                     offer.Detail + " · 仓库 " + stock,
                     new Vector2(row.X + 58, row.Y + 33),
+                    row.Width - 200,
                     0.66f,
                     UiTheme.TextMuted,
                     false,
@@ -3026,16 +3041,17 @@ public partial class Game1 : Game
                     offer.Iron,
                     offer.Gold,
                     offer.Diamond);
-                _font.Draw(
-                    _spriteBatch,
+                DrawTextRightAligned(
                     price,
-                    new Vector2(row.Right - 20, row.Y + 18),
-                    0.88f,
+                    row.Right - 16,
+                    row.Center.Y,
+                    0.86f,
                     selectedMerchant == CampaignMerchantType.BlackMarket
                         ? UiTheme.CrimsonBlood
                         : UiTheme.TarnishedGold,
                     true,
-                    true);
+                    verticallyCentered: true,
+                    maxWidth: 132f);
                 DrawCampaignRejectFlash(row, rejectFlash);
             }
             DrawCampaignConfirmPulse();
@@ -3081,11 +3097,12 @@ public partial class Game1 : Game
                 "拾荒者：只能使用黑商；每次部署前免费补齐石剑、弓和基础补给",
             _ => string.Empty
         };
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             factionRule,
-            new Vector2(42, 632),
-            0.72f,
+            new Vector2(42, 640),
+            ScreenWidth - 84,
+            0.74f,
             UiTheme.TextMuted,
             false,
             true);
@@ -3133,32 +3150,32 @@ public partial class Game1 : Game
         _font.Draw(
             _spriteBatch,
             "STASH",
-            new Vector2(32, 28),
-            0.86f,
+            new Vector2(30, 14),
+            0.72f,
             accent,
             false,
             true);
         _font.Draw(
             _spriteBatch,
             "战役仓库",
-            new Vector2(28, 55),
-            2.35f,
+            new Vector2(28, 34),
+            1.85f,
             UiTheme.BoneWhite,
             false,
             true);
         _font.Draw(
             _spriteBatch,
             "装备槽",
-            new Vector2(54, 90),
-            1.0f,
+            new Vector2(30, 76),
+            0.84f,
             UiTheme.TextMuted,
             false,
             true);
         _font.Draw(
             _spriteBatch,
             "仓库网格",
-            new Vector2(654, 70),
-            1.0f,
+            new Vector2(634, 68),
+            0.86f,
             UiTheme.TextMuted,
             false,
             true);
@@ -3237,27 +3254,30 @@ public partial class Game1 : Game
             Texture2D? slotIcon = GetCampaignEquipmentSlotIcon(slot);
             _uiSkin.DrawSlot(_spriteBatch, _pixel, iconSlot, slotStyle, slotIcon, 1f, 6);
 
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 CampaignEquipmentSlotTitle(slot),
-                new Vector2(bounds.X + 76, bounds.Y + 10),
-                0.74f,
+                new Vector2(bounds.X + 74, bounds.Y + 9),
+                bounds.Width - 150,
+                0.72f,
                 UiTheme.TextMuted,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 CampaignEquipmentSlotItemName(slot),
-                new Vector2(bounds.X + 76, bounds.Y + 33),
-                0.98f,
+                new Vector2(bounds.X + 74, bounds.Y + 31),
+                bounds.Width - 146,
+                0.92f,
                 count > 0 || emptyArmor ? UiTheme.BoneWhite : UiTheme.CrimsonBlood,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 CampaignEquipmentSlotItemDetail(slot),
-                new Vector2(bounds.X + 76, bounds.Y + 57),
-                0.66f,
+                new Vector2(bounds.X + 74, bounds.Y + 55),
+                bounds.Width - 88,
+                0.64f,
                 equipped ? UiTheme.SoulCyan : UiTheme.TextMuted,
                 false,
                 true);
@@ -3327,14 +3347,15 @@ public partial class Game1 : Game
                 _pixel,
                 new Rectangle(filter.X + 2, filter.Bottom - 3, filter.Width - 4, 2),
                 selected ? accent : UiTheme.WithAlpha(UiTheme.Border, 0.55f));
-            _font.Draw(
+            _font.DrawInBox(
                 _spriteBatch,
                 filterNames[i],
-                filter.Center.ToVector2(),
+                filter,
                 0.82f,
                 selected ? UiTheme.BoneWhite : UiTheme.TextMuted,
-                true,
-                true);
+                TextAlign.Center,
+                paddingX: 6f,
+                shadow: true);
         }
 
         Rectangle grid = new(654, 150, 588, 450);
@@ -3412,16 +3433,17 @@ public partial class Game1 : Game
                 _pixel,
                 new Rectangle(ghost.X + 3, ghost.Bottom - 20, ghost.Width - 6, 17),
                 UiTheme.WithAlpha(UiTheme.VoidBlack, 0.8f));
-            _font.Draw(
+            _font.DrawInBox(
                 _spriteBatch,
                 CampaignEquipmentVariantName(
                     _campaignWarehouseDragSlot,
                     _campaignWarehouseDragVariant),
-                new Vector2(ghost.Center.X, ghost.Bottom - 11),
+                new Rectangle(ghost.X + 3, ghost.Bottom - 20, ghost.Width - 6, 17),
                 0.62f,
                 UiTheme.BoneWhite,
-                true,
-                true);
+                TextAlign.Center,
+                paddingX: 2f,
+                shadow: true);
         }
 
         if (_campaignWarehouseBuyOpen)
@@ -3448,26 +3470,28 @@ public partial class Game1 : Game
                 iconSize);
             _uiSkin.DrawIconFit(_spriteBatch, icon, iconRect, Color.White);
             string text = bounds.Width >= 88 ? label + " " + value : value.ToString();
-            float textCenterX = bounds.X + 8 + iconSize + (bounds.Width - iconSize - 12) / 2f;
-            _font.Draw(
+            Rectangle textRect = new(bounds.X + 8 + iconSize + 2, bounds.Y, Math.Max(16, bounds.Width - iconSize - 14), bounds.Height);
+            _font.DrawInBox(
                 _spriteBatch,
                 text,
-                new Vector2(textCenterX, bounds.Center.Y),
+                textRect,
                 0.72f,
                 color,
-                true,
-                true);
+                TextAlign.Center,
+                paddingX: 2f,
+                shadow: true);
         }
         else
         {
-            _font.Draw(
+            _font.DrawInBox(
                 _spriteBatch,
                 label + " " + value,
-                bounds.Center.ToVector2(),
-                0.76f,
+                bounds,
+                0.74f,
                 color,
-                true,
-                true);
+                TextAlign.Center,
+                paddingX: 4f,
+                shadow: true);
         }
     }
 
@@ -3521,25 +3545,26 @@ public partial class Game1 : Game
             icon,
             draggingThis ? 0.6f : 1f,
             12);
+        Rectangle nameBand = new(bounds.X + 3, bounds.Bottom - 20, bounds.Width - 6, 17);
         _spriteBatch.Draw(
             _pixel,
-            new Rectangle(bounds.X + 3, bounds.Bottom - 20, bounds.Width - 6, 17),
+            nameBand,
             UiTheme.WithAlpha(UiTheme.VoidBlack, 0.78f));
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             item.Name,
-            new Vector2(bounds.Center.X, bounds.Bottom - 11),
-            0.62f,
+            nameBand,
+            0.6f,
             UiTheme.BoneWhite,
-            true,
-            true);
-        _font.Draw(
-            _spriteBatch,
+            TextAlign.Center,
+            paddingX: 2f,
+            shadow: true);
+        DrawTextRightAligned(
             "x" + item.Count,
-            new Vector2(bounds.Right - 6, bounds.Y + 5),
-            0.72f,
+            bounds.Right - 5,
+            bounds.Y + 4,
+            0.68f,
             UiTheme.TarnishedGold,
-            true,
             true);
     }
 
@@ -3554,14 +3579,15 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(bounds.X + 2, bounds.Y + 4, 3, bounds.Height - 8),
             accent);
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             text,
-            bounds.Center.ToVector2(),
-            0.85f,
+            bounds,
+            0.84f,
             hovered ? UiTheme.BoneWhite : UiTheme.TextMuted,
-            true,
-            true);
+            TextAlign.Center,
+            paddingX: 12f,
+            shadow: true);
     }
 
     private void DrawCampaignWarehouseShop()
@@ -3576,18 +3602,18 @@ public partial class Game1 : Game
             _spriteBatch,
             "仓库补给商店",
             new Vector2(panel.X + 28, panel.Y + 22),
-            1.65f,
+            1.55f,
             UiTheme.BoneWhite,
             false,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "点击商品购买 1 件放入仓库   B / ESC 关闭",
-            new Vector2(panel.Right - 28, panel.Y + 28),
-            0.82f,
+            panel.Right - 28,
+            panel.Y + 28,
+            0.8f,
             UiTheme.TextMuted,
             true,
-            true);
+            maxWidth: panel.Width - 280);
         List<CampaignStashItemView> products = BuildCampaignStashProducts();
         AssignCampaignProductBounds(products);
         foreach (CampaignStashItemView product in products)
@@ -3613,39 +3639,39 @@ public partial class Game1 : Game
                 GetCampaignStashItemIcon(product.Slot, product.Variant),
                 1f,
                 6);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 product.Name,
-                new Vector2(bounds.X + 74, bounds.Y + 13),
-                0.95f,
+                new Vector2(bounds.X + 74, bounds.Y + 12),
+                bounds.Width - 140,
+                0.9f,
                 UiTheme.BoneWhite,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 product.Detail,
-                new Vector2(bounds.X + 74, bounds.Y + 42),
-                0.66f,
+                new Vector2(bounds.X + 74, bounds.Y + 41),
+                bounds.Width - 86,
+                0.65f,
                 UiTheme.TextMuted,
                 false,
                 true);
             (int iron, int gold, int diamond) =
                 CampaignEquipmentInfo.StashItemCost(product.Slot, product.Variant);
-            _font.Draw(
-                _spriteBatch,
+            DrawTextRightAligned(
                 "已有 " + product.Count,
-                new Vector2(bounds.Right - 14, bounds.Y + 12),
-                0.7f,
+                bounds.Right - 12,
+                bounds.Y + 12,
+                0.68f,
                 UiTheme.SoulCyan,
-                true,
                 true);
-            _font.Draw(
-                _spriteBatch,
+            DrawTextRightAligned(
                 CampaignEquipmentInfo.FormatCost(iron, gold, diamond),
-                new Vector2(bounds.Right - 14, bounds.Bottom - 22),
+                bounds.Right - 12,
+                bounds.Bottom - 26,
                 0.7f,
                 UiTheme.TarnishedGold,
-                true,
                 true);
             DrawCampaignRejectFlash(bounds, rejectFlash);
         }
@@ -3836,19 +3862,21 @@ public partial class Game1 : Game
             new Rectangle(panel.X + 4, panel.Y + 4, panel.Width - 8, 5),
             danger);
 
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             "战役存档已损坏（已保留原文件）",
             new Vector2(panel.Center.X, panel.Y + 34),
-            1.55f,
+            panel.Width - 64,
+            1.45f,
             danger,
             true,
             true);
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             "阵营：" + CampaignFactionDisplayName(_activeCampaignFaction) +
             " · 已拦截仓库、商人及部署操作，避免覆盖原存档",
             new Vector2(panel.Center.X, panel.Y + 76),
+            panel.Width - 64,
             0.82f,
             UiTheme.BoneWhite,
             true,
@@ -3914,10 +3942,11 @@ public partial class Game1 : Game
             "[Esc] 返回阵营选择（保留原文件不覆盖）",
             backAccent);
 
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             "按 R 备份损坏文件并重置新档   |   按 ESC 返回阵营选择（原文件保持不变）",
             new Vector2(panel.Center.X, panel.Bottom - 26),
+            panel.Width - 48,
             0.72f,
             UiTheme.TextMuted,
             true,
@@ -3925,10 +3954,11 @@ public partial class Game1 : Game
 
         if (_menuStatusTimer > 0f)
         {
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 _menuStatus,
                 new Vector2(ScreenWidth / 2f, panel.Bottom + 24),
+                ScreenWidth - 80,
                 0.78f,
                 UiTheme.TarnishedGold,
                 true,
@@ -3951,13 +3981,14 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(bounds.X + 3, bounds.Bottom - 3, bounds.Width - 6, 2),
             UiTheme.WithAlpha(accent, 0.8f));
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             text,
-            bounds.Center.ToVector2(),
-            0.74f,
+            bounds,
+            0.76f,
             hovered ? UiTheme.BoneWhite : UiTheme.TextMuted,
-            true,
-            true);
+            TextAlign.Center,
+            paddingX: 14f,
+            shadow: true);
     }
 }

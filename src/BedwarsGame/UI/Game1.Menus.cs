@@ -1177,32 +1177,33 @@ public partial class Game1 : Game
             new Rectangle(panel.X + 18, panel.Y + 10, panel.Width - 36, 2),
             UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.65f));
         string title = _pausePage == PausePage.Root ? "游戏暂停" : "暂停设置";
-        _font.Draw(_spriteBatch, title, new Vector2(panel.Center.X, panel.Y + 42), 2.5f, UiTheme.BoneWhite, true, true);
-        _font.Draw(
+        _font.DrawFitted(_spriteBatch, title, new Vector2(panel.Center.X, panel.Y + 40), panel.Width - 48, 2.0f, UiTheme.BoneWhite, true, true);
+        _font.DrawFitted(
             _spriteBatch,
             MapTheme.Name(_world.SelectedMapStyle) + " · " + TeamPalette.Name(_world.SelectedPlayerTeam) +
             " · 难度：" + DifficultyInfo.Name(_world.Difficulty),
-            new Vector2(panel.Center.X, panel.Y + 92),
-            1.05f,
+            new Vector2(panel.Center.X, panel.Y + 84),
+            panel.Width - 48,
+            0.95f,
             UiTheme.TextMuted,
             true,
             true);
 
         if (_pausePage == PausePage.Settings)
         {
-            _font.Draw(_spriteBatch, "音乐音量", new Vector2(panel.X + 80, panel.Y + 128), 1.05f, UiTheme.TextMuted, false, true);
+            _font.Draw(_spriteBatch, "音乐音量", new Vector2(panel.X + 80, panel.Y + 118), 0.92f, UiTheme.TextMuted, false, true);
             Rectangle slider = GetPauseMusicSliderBounds();
             DrawSettingsSlider(slider, _musicVolume, UiTheme.Green);
 
-            _font.Draw(_spriteBatch, "菜单音效", new Vector2(panel.X + 80, panel.Y + 182), 1.05f, UiTheme.TextMuted, false, true);
+            _font.Draw(_spriteBatch, "菜单音效", new Vector2(panel.X + 80, panel.Y + 172), 0.92f, UiTheme.TextMuted, false, true);
             Rectangle menuSoundSlider = GetPauseMenuSoundSliderBounds();
             DrawSettingsSlider(menuSoundSlider, _menuSoundVolume, UiTheme.SoulCyan);
 
-            _font.Draw(_spriteBatch, "界面透明度", new Vector2(panel.X + 80, panel.Y + 236), 1.05f, UiTheme.TextMuted, false, true);
+            _font.Draw(_spriteBatch, "界面透明度", new Vector2(panel.X + 80, panel.Y + 226), 0.92f, UiTheme.TextMuted, false, true);
             Rectangle hudOpacitySlider = GetPauseHudOpacitySliderBounds();
             DrawSettingsSlider(hudOpacitySlider, _hudOpacity, UiTheme.TarnishedGold);
 
-            _font.Draw(_spriteBatch, "玩家名称", new Vector2(panel.X + 80, panel.Y + 290), 1.05f, UiTheme.TextMuted, false, true);
+            _font.Draw(_spriteBatch, "玩家名称", new Vector2(panel.X + 80, panel.Y + 280), 0.92f, UiTheme.TextMuted, false, true);
             Rectangle nameBox = GetPausePlayerNameBoxBounds();
             Color border = _isEditingPlayerName ? UiTheme.SoulCyan : UiTheme.Border;
             _spriteBatch.Draw(_pixel, nameBox, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.94f));
@@ -1215,7 +1216,8 @@ public partial class Game1 : Game
             {
                 displayedName += "|";
             }
-            _font.Draw(_spriteBatch, displayedName, new Vector2(nameBox.X + 12, nameBox.Y + 8), 1.05f, UiTheme.BoneWhite, false, false);
+            string fittedName = _font.FitTailToWidth(displayedName, nameBox.Width - 24, 0.96f);
+            _font.DrawInBox(_spriteBatch, fittedName, nameBox, 0.96f, UiTheme.BoneWhite, TextAlign.Left, paddingX: 12f, shadow: false, ellipsis: false);
         }
 
         List<MenuItem> items = GetPauseItems();
@@ -1239,7 +1241,7 @@ public partial class Game1 : Game
                     new Rectangle(bounds.X + 6, bounds.Y + 6, 3, Math.Max(4, bounds.Height - 12)),
                     accent);
             }
-            _font.Draw(_spriteBatch, items[i].Label, new Vector2(bounds.Center.X, bounds.Center.Y), selected ? 1.35f : 1.2f, selected ? UiTheme.BoneWhite : UiTheme.TextMuted, true, true);
+            _font.DrawInBox(_spriteBatch, items[i].Label, bounds, selected ? 1.18f : 1.06f, selected ? UiTheme.BoneWhite : UiTheme.TextMuted, TextAlign.Center, paddingX: 20f, shadow: true);
         }
 
         Color pauseCursorAccent = _pausePage == PausePage.Settings
@@ -1255,12 +1257,12 @@ public partial class Game1 : Game
         string footer = _pausePage == PausePage.Root
             ? "W / S 选择   回车确认   ESC 继续游戏"
             : "W / S 选择   A / D 调整   ESC 返回";
-        _font.Draw(_spriteBatch, footer, new Vector2(panel.Center.X, panel.Bottom - 34), 0.95f, UiTheme.TextMuted, true, true);
+        _font.DrawFitted(_spriteBatch, footer, new Vector2(panel.Center.X, panel.Bottom - 34), panel.Width - 36, 0.88f, UiTheme.TextMuted, true, true);
 
         if (_pauseStatusTimer > 0f)
         {
             float alpha = MathHelper.Clamp(_pauseStatusTimer, 0f, 1f);
-            _font.Draw(_spriteBatch, _pauseStatus, new Vector2(panel.Center.X, panel.Bottom - 14), 0.9f, UiTheme.WithAlpha(UiTheme.SoulCyan, alpha), true, true);
+            _font.DrawFitted(_spriteBatch, _pauseStatus, new Vector2(panel.Center.X, panel.Bottom - 14), panel.Width - 36, 0.84f, UiTheme.WithAlpha(UiTheme.SoulCyan, alpha), true, true);
         }
 
         DrawConfirmPulseOverlay();
@@ -1269,7 +1271,7 @@ public partial class Game1 : Game
     private void DrawLanLobby()
     {
         GraphicsDevice.Clear(UiTheme.VoidBlack);
-        _font.Draw(_spriteBatch, "局域网等待房间", new Vector2(ScreenWidth / 2f, 50f), 2.6f, UiTheme.BoneWhite, true, true);
+        _font.Draw(_spriteBatch, "局域网等待房间", new Vector2(ScreenWidth / 2f, 48f), 2.2f, UiTheme.BoneWhite, true, true);
         _font.Draw(
             _spriteBatch,
             _lanHost ? "主机端口 25565" : "已连接到主机",
@@ -1314,18 +1316,20 @@ public partial class Game1 : Game
             _spriteBatch.Draw(_pixel, localSpriteBox, UiTheme.WithAlpha(localTeamColor, 0.5f));
         }
 
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             _playerName + " · " + PlayerModelInfo.Name(_selectedPlayerModel),
             new Vector2(localPreviewBox.X + 74, localPreviewBox.Y + 12),
-            1.05f,
+            localPreviewBox.Width - 86,
+            1.02f,
             UiTheme.BoneWhite,
             false,
             true);
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             PlayerModelInfo.Title(_selectedPlayerModel) + "  |  [Q/E] 切换角色模型",
             new Vector2(localPreviewBox.X + 74, localPreviewBox.Y + 39),
+            localPreviewBox.Width - 86,
             0.78f,
             UiTheme.TarnishedGold,
             false,
@@ -1345,10 +1349,10 @@ public partial class Game1 : Game
                     new Rectangle(bounds.X + 6, bounds.Y + 6, 3, Math.Max(4, bounds.Height - 12)),
                     accent);
             }
-            _font.Draw(_spriteBatch, items[i].Label, new Vector2(bounds.Center.X, bounds.Center.Y), selected ? 1.3f : 1.15f, selected ? UiTheme.BoneWhite : UiTheme.TextMuted, true, true);
+            _font.DrawInBox(_spriteBatch, items[i].Label, bounds, selected ? 1.18f : 1.06f, selected ? UiTheme.BoneWhite : UiTheme.TextMuted, TextAlign.Center, paddingX: 20f, shadow: true);
         }
 
-        _font.Draw(_spriteBatch, "玩家与 AI 配置", new Vector2(playersPanel.Center.X, playersPanel.Y + 28), 1.3f, UiTheme.TarnishedGold, true, true);
+        _font.Draw(_spriteBatch, "玩家与 AI 配置", new Vector2(playersPanel.Center.X, playersPanel.Y + 28), 1.25f, UiTheme.TarnishedGold, true, true);
         for (int i = 0; i < TeamPalette.All.Length; i++)
         {
             TeamColor team = TeamPalette.All[i];
@@ -1356,8 +1360,8 @@ public partial class Game1 : Game
             int aiCount = Math.Max(0, 4 - humans.Count);
             int y = playersPanel.Y + 72 + i * 108;
             Color color = TeamPalette.Color(team);
-            _font.Draw(_spriteBatch, TeamPalette.Name(team), new Vector2(playersPanel.X + 22, y), 1.15f, color, false, true);
-            _font.Draw(_spriteBatch, "AI " + aiCount + " 人", new Vector2(playersPanel.Right - 22, y), 0.95f, aiCount > 0 ? UiTheme.TextMuted : UiTheme.SoulCyan, true, true);
+            _font.Draw(_spriteBatch, TeamPalette.Name(team), new Vector2(playersPanel.X + 22, y), 1.1f, color, false, true);
+            DrawTextRightAligned("AI " + aiCount + " 人", playersPanel.Right - 22, y + 2, 0.9f, aiCount > 0 ? UiTheme.TextMuted : UiTheme.SoulCyan, true);
 
             if (humans.Count == 0)
             {
@@ -1378,15 +1382,16 @@ public partial class Game1 : Game
                     {
                         _uiSkin.DrawIconFit(_spriteBatch, sprite, new Rectangle(iconRect.X + 2, iconRect.Y + 2, iconRect.Width - 4, iconRect.Height - 4), Color.White);
                     }
-                    string shortName = p.Name.Length > 8 ? p.Name[..8] : p.Name;
-                    _font.Draw(
+                    Rectangle nameRect = new(iconRect.Right + 10, rowY, Math.Max(60, playersPanel.Right - iconRect.Right - 64), 28);
+                    _font.DrawInBox(
                         _spriteBatch,
-                        shortName + " · " + PlayerModelInfo.Name(p.Model),
-                        new Vector2(iconRect.Right + 10, rowY + 6),
+                        p.Name + " · " + PlayerModelInfo.Name(p.Model),
+                        nameRect,
                         0.82f,
                         UiTheme.BoneWhite,
-                        false,
-                        true);
+                        TextAlign.Left,
+                        paddingX: 0f,
+                        shadow: true);
                 }
 
                 if (humans.Count > 2)
@@ -1405,7 +1410,7 @@ public partial class Game1 : Game
         string footer = _lanHost
             ? "W/S 选择   A/D 修改   [Q/E] 切换角色模型   Enter 确认   ESC 返回"
             : "W/S 选择   A/D 更换队伍   [Q/E] 切换角色模型   ESC 返回";
-        _font.Draw(_spriteBatch, footer, new Vector2(ScreenWidth / 2f, 676f), 0.9f, UiTheme.TextMuted, true, true);
+        _font.DrawFitted(_spriteBatch, footer, new Vector2(ScreenWidth / 2f, 676f), ScreenWidth - 64, 0.88f, UiTheme.TextMuted, true, true);
     }
 
     private void DrawMenuBackdrop()
@@ -1560,16 +1565,15 @@ public partial class Game1 : Game
             _glow,
             new Rectangle(30, 52, 280, 96),
             UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.08f + 0.08f * titleGlow));
-        _font.Draw(_spriteBatch, "nextgenbedwars", new Vector2(64, 46), 1.05f, UiTheme.SoulCyan, false, true);
-        _font.Draw(_spriteBatch, "次世起床", new Vector2(60, 76), 3.9f, UiTheme.BoneWhite, false, true);
-        _font.Draw(_spriteBatch, "信标与间谍", new Vector2(66, 142), 1.45f, UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.82f + 0.18f * titleGlow), false, true);
-        _font.Draw(
-            _spriteBatch,
+        _font.Draw(_spriteBatch, "nextgenbedwars", new Vector2(64, 42), 0.92f, UiTheme.SoulCyan, false, true);
+        _font.Draw(_spriteBatch, "次世起床", new Vector2(60, 66), 3.0f, UiTheme.BoneWhite, false, true);
+        _font.Draw(_spriteBatch, "信标与间谍", new Vector2(64, 136), 1.2f, UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.82f + 0.18f * titleGlow), false, true);
+        DrawTextRightAligned(
             "主菜单",
-            new Vector2(ScreenWidth - 64, 58),
+            ScreenWidth - 64,
+            54,
             0.9f,
             UiTheme.TextMuted,
-            true,
             true);
 
         bool useModalScale = _menuPage is MenuPage.Settings or MenuPage.Help;
@@ -1626,25 +1630,27 @@ public partial class Game1 : Game
                         new Rectangle(itemBounds.X + 6, itemBounds.Y + 6, 3, Math.Max(4, itemBounds.Height - 12)),
                         accent);
                 }
-                _font.Draw(
+                _font.DrawInBox(
                     _spriteBatch,
                     (i + 1).ToString("00"),
-                    new Vector2(itemBounds.X + 16, itemBounds.Y + 15),
-                    0.72f,
+                    new Rectangle(itemBounds.X + 12, itemBounds.Y, 32, itemBounds.Height),
+                    0.78f,
                     selected ? accent : UiTheme.TextMuted,
-                    false,
-                    true);
-                _font.Draw(
+                    TextAlign.Left,
+                    paddingX: 0f,
+                    shadow: true);
+                _font.DrawInBox(
                     _spriteBatch,
                     items[i].Label,
-                    new Vector2(itemBounds.X + 48, itemBounds.Y + 9),
-                    selected ? 1.28f : 1.15f,
+                    new Rectangle(itemBounds.X + 46, itemBounds.Y, itemBounds.Width - 80, itemBounds.Height),
+                    selected ? 1.18f : 1.08f,
                     selected ? UiTheme.BoneWhite : UiTheme.TextMuted,
-                    false,
-                    true);
+                    TextAlign.Left,
+                    paddingX: 2f,
+                    shadow: true);
                 if (selected)
                 {
-                    _font.Draw(_spriteBatch, ">", new Vector2(itemBounds.Right - 26, itemBounds.Y + 10), 1.35f, accent, false, true);
+                    _font.Draw(_spriteBatch, ">", new Vector2(itemBounds.Right - 22, itemBounds.Center.Y), 1.08f, accent, true, true);
                 }
             }
 
@@ -1659,16 +1665,17 @@ public partial class Game1 : Game
             _font.Draw(
                 _spriteBatch,
                 "当前选项",
-                new Vector2(detailPanel.X + 40, detailPanel.Y + 27),
-                0.95f,
+                new Vector2(detailPanel.X + 40, detailPanel.Y + 25),
+                0.92f,
                 UiTheme.TextMuted,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 active.Label,
-                new Vector2(detailPanel.X + 32, detailPanel.Y + 64),
-                2.05f,
+                new Vector2(detailPanel.X + 32, detailPanel.Y + 62),
+                detailPanel.Width - 64,
+                1.72f,
                 activeAccent,
                 false,
                 true);
@@ -1676,7 +1683,7 @@ public partial class Game1 : Game
                 _pixel,
                 new Rectangle(detailPanel.X + 32, detailPanel.Y + 108, detailPanel.Width - 64, 2),
                 UiTheme.WithAlpha(activeAccent, 0.45f));
-            DrawWrappedText(active.Description, new Vector2(detailPanel.X + 32, detailPanel.Y + 126), detailPanel.Width - 64, 1.08f, UiTheme.BoneWhite, 3);
+            DrawWrappedText(active.Description, new Vector2(detailPanel.X + 32, detailPanel.Y + 122), detailPanel.Width - 64, 1.0f, UiTheme.BoneWhite, 3);
 
             if (_menuPage == MenuPage.MapSelect && _menuSelection < 4)
             {
@@ -1709,7 +1716,7 @@ public partial class Game1 : Game
             }
             else if (_menuPage == MenuPage.LanJoin)
             {
-                _font.Draw(_spriteBatch, "主机 IP 地址", new Vector2(detailPanel.X + 32, detailPanel.Y + 264), 1.05f, UiTheme.TextMuted, false, true);
+                _font.Draw(_spriteBatch, "主机 IP 地址", new Vector2(detailPanel.X + 32, detailPanel.Y + 256), 0.98f, UiTheme.TextMuted, false, true);
                 Rectangle addressBox = GetLanAddressBoxBounds();
                 Color border = _isEditingLanAddress ? UiTheme.SoulCyan : UiTheme.Border;
                 _spriteBatch.Draw(_pixel, addressBox, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.94f));
@@ -1722,35 +1729,36 @@ public partial class Game1 : Game
                 {
                     displayAddress += "|";
                 }
-                _font.Draw(_spriteBatch, displayAddress, new Vector2(addressBox.X + 14, addressBox.Y + 10), 1.1f, UiTheme.BoneWhite, false, false);
-                _font.Draw(_spriteBatch, "本机作为主机时，其他电脑连接你的局域网 IPv4 地址", new Vector2(detailPanel.X + 32, detailPanel.Y + 336), 0.92f, UiTheme.TextMuted, false, true);
+                string fittedAddress = _font.FitTailToWidth(displayAddress, addressBox.Width - 28, 1.02f);
+                _font.DrawInBox(_spriteBatch, fittedAddress, addressBox, 1.02f, UiTheme.BoneWhite, TextAlign.Left, paddingX: 14f, shadow: false, ellipsis: false);
+                DrawWrappedText("本机作为主机时，其他电脑连接你的局域网 IPv4 地址", new Vector2(detailPanel.X + 32, detailPanel.Y + 336), detailPanel.Width - 64, 0.88f, UiTheme.TextMuted, 2);
                 if (_lanConnecting)
                 {
-                    _font.Draw(_spriteBatch, "正在连接主机...", new Vector2(detailPanel.X + 32, detailPanel.Y + 370), 1.0f, UiTheme.SoulCyan, false, true);
+                    _font.Draw(_spriteBatch, "正在连接主机...", new Vector2(detailPanel.X + 32, detailPanel.Y + 382), 0.96f, UiTheme.SoulCyan, false, true);
                 }
             }
             else if (_menuPage == MenuPage.Multiplayer)
             {
-                _font.Draw(_spriteBatch, "局域网联机已启用", new Vector2(detailPanel.X + 32, detailPanel.Y + 264), 1.3f, UiTheme.SoulCyan, false, true);
-                _font.Draw(_spriteBatch, "主机创建房间并选择地图、难度和队伍", new Vector2(detailPanel.X + 32, detailPanel.Y + 306), 1.0f, UiTheme.BoneWhite, false, true);
-                _font.Draw(_spriteBatch, "客户端选择队伍后加入，空位由 AI 自动补齐", new Vector2(detailPanel.X + 32, detailPanel.Y + 338), 1.0f, UiTheme.TextMuted, false, true);
-                _font.Draw(_spriteBatch, "默认端口 TCP 25565", new Vector2(detailPanel.X + 32, detailPanel.Y + 374), 0.95f, UiTheme.TarnishedGold, false, true);
+                _font.Draw(_spriteBatch, "局域网联机已启用", new Vector2(detailPanel.X + 32, detailPanel.Y + 260), 1.25f, UiTheme.SoulCyan, false, true);
+                _font.DrawFitted(_spriteBatch, "主机创建房间并选择地图、难度和队伍", new Vector2(detailPanel.X + 32, detailPanel.Y + 302), detailPanel.Width - 64, 0.95f, UiTheme.BoneWhite, false, true);
+                _font.DrawFitted(_spriteBatch, "客户端选择队伍后加入，空位由 AI 自动补齐", new Vector2(detailPanel.X + 32, detailPanel.Y + 336), detailPanel.Width - 64, 0.95f, UiTheme.TextMuted, false, true);
+                _font.Draw(_spriteBatch, "默认端口 TCP 25565", new Vector2(detailPanel.X + 32, detailPanel.Y + 374), 0.92f, UiTheme.TarnishedGold, false, true);
             }
             else if (_menuPage == MenuPage.Settings)
             {
-                _font.Draw(_spriteBatch, "音乐音量 " + MathF.Round(_musicVolume * 100f) + "%", new Vector2(detailPanel.X + 32, detailPanel.Y + 262), 1.05f, UiTheme.Green, false, true);
+                _font.Draw(_spriteBatch, "音乐音量 " + MathF.Round(_musicVolume * 100f) + "%", new Vector2(detailPanel.X + 32, 412), 0.9f, UiTheme.Green, false, true);
                 Rectangle musicSlider = GetMusicSliderBounds();
                 DrawSettingsSlider(musicSlider, _musicVolume, UiTheme.Green);
 
-                _font.Draw(_spriteBatch, "菜单音效 " + MathF.Round(_menuSoundVolume * 100f) + "%", new Vector2(detailPanel.X + 32, detailPanel.Y + 294), 1.05f, UiTheme.SoulCyan, false, true);
+                _font.Draw(_spriteBatch, "菜单音效 " + MathF.Round(_menuSoundVolume * 100f) + "%", new Vector2(detailPanel.X + 32, 462), 0.9f, UiTheme.SoulCyan, false, true);
                 Rectangle menuSoundSlider = GetMenuSoundSliderBounds();
                 DrawSettingsSlider(menuSoundSlider, _menuSoundVolume, UiTheme.SoulCyan);
 
-                _font.Draw(_spriteBatch, "界面透明度 " + MathF.Round(_hudOpacity * 100f) + "%", new Vector2(detailPanel.X + 32, detailPanel.Y + 326), 1.05f, UiTheme.TarnishedGold, false, true);
+                _font.Draw(_spriteBatch, "界面透明度 " + MathF.Round(_hudOpacity * 100f) + "%", new Vector2(detailPanel.X + 32, 512), 0.9f, UiTheme.TarnishedGold, false, true);
                 Rectangle hudOpacitySlider = GetHudOpacitySliderBounds();
                 DrawSettingsSlider(hudOpacitySlider, _hudOpacity, UiTheme.TarnishedGold);
 
-                _font.Draw(_spriteBatch, "玩家名称", new Vector2(detailPanel.X + 32, detailPanel.Y + 358), 1.05f, UiTheme.TextMuted, false, true);
+                _font.Draw(_spriteBatch, "玩家名称", new Vector2(detailPanel.X + 32, 558), 0.88f, UiTheme.TextMuted, false, true);
                 Rectangle nameBox = GetPlayerNameBoxBounds();
                 Color nameBorder = _isEditingPlayerName ? UiTheme.SoulCyan : UiTheme.Border;
                 _spriteBatch.Draw(_pixel, nameBox, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.94f));
@@ -1763,11 +1771,12 @@ public partial class Game1 : Game
                 {
                     displayedName += "|";
                 }
-                _font.Draw(_spriteBatch, displayedName, new Vector2(nameBox.X + 14, nameBox.Y + 8), 1.15f, UiTheme.BoneWhite, false, false);
+                string fittedName = _font.FitTailToWidth(displayedName, nameBox.Width - 28, 1.0f);
+                _font.DrawInBox(_spriteBatch, fittedName, nameBox, 1.0f, UiTheme.BoneWhite, TextAlign.Left, paddingX: 14f, shadow: false, ellipsis: false);
             }
             else if (_menuPage == MenuPage.Help)
             {
-                _font.Draw(_spriteBatch, "战斗中按 ESC 返回主菜单前请确认当前对局进度", new Vector2(detailPanel.X + 32, detailPanel.Y + 312), 1.0f, UiTheme.TextMuted, false, true);
+                DrawWrappedText("战斗中按 ESC 返回主菜单前请确认当前对局进度", new Vector2(detailPanel.X + 32, detailPanel.Y + 312), detailPanel.Width - 64, 0.96f, UiTheme.TextMuted, 2);
             }
         }
 
@@ -1780,13 +1789,14 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(0, 628, ScreenWidth, 1),
             UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.28f));
-        _font.Draw(_spriteBatch, footer, new Vector2(ScreenWidth / 2f, 648f), 1.05f, UiTheme.TextMuted, true, true);
+        _font.DrawFitted(_spriteBatch, footer, new Vector2(ScreenWidth / 2f, 648f), ScreenWidth - 64, 0.98f, UiTheme.TextMuted, true, true);
 
         if (_menuStatusTimer > 0f)
         {
             float alpha = MathHelper.Clamp(_menuStatusTimer, 0f, 1f);
-            _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, new Rectangle(310, 670, 660, 40), 0.94f * alpha);
-            _font.Draw(_spriteBatch, _menuStatus, new Vector2(ScreenWidth / 2f, 690f), 1.05f, UiTheme.WithAlpha(UiTheme.SoulCyan, alpha), true, true);
+            Rectangle statusToast = new(310, 670, 660, 40);
+            _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, statusToast, 0.94f * alpha);
+            _font.DrawInBox(_spriteBatch, _menuStatus, statusToast, 0.98f, UiTheme.WithAlpha(UiTheme.SoulCyan, alpha), TextAlign.Center, paddingX: 16f, shadow: true);
         }
 
         DrawConfirmPulseOverlay();
@@ -1802,18 +1812,20 @@ public partial class Game1 : Game
         Vector2 iconCenter = new(bounds.X + 58, bounds.Center.Y);
         DrawMenuWarningIcon(iconCenter);
 
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             "注意！ 这是“次世起床”的测试版本。",
             new Vector2(bounds.X + 102, bounds.Y + 24),
-            1.18f,
+            bounds.Width - 120,
+            1.12f,
             UiTheme.TarnishedGold,
             false,
             true);
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             "测试版本不代表本产品的最终质量。感谢您的理解和支持，祝你好运！",
-            new Vector2(bounds.X + 102, bounds.Y + 62),
+            new Vector2(bounds.X + 102, bounds.Y + 60),
+            bounds.Width - 120,
             0.86f,
             UiTheme.BoneWhite,
             false,
@@ -1869,16 +1881,16 @@ public partial class Game1 : Game
         _font.Draw(
             _spriteBatch,
             "nextgenbedwars",
-            new Vector2(ScreenWidth / 2f, 58f),
-            1.05f,
+            new Vector2(ScreenWidth / 2f, 48f),
+            0.95f,
             UiTheme.WithAlpha(UiTheme.SoulCyan, 0.84f + 0.16f * titleBreath),
             true,
             true);
         _font.Draw(
             _spriteBatch,
             "次世起床",
-            new Vector2(ScreenWidth / 2f, 100f),
-            4.2f,
+            new Vector2(ScreenWidth / 2f, 98f),
+            3.35f,
             UiTheme.BoneWhite,
             true,
             true);
@@ -1894,8 +1906,8 @@ public partial class Game1 : Game
         _font.Draw(
             _spriteBatch,
             "信标与间谍",
-            new Vector2(ScreenWidth / 2f, 174f),
-            1.15f,
+            new Vector2(ScreenWidth / 2f, 176f),
+            1.12f,
             UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.80f + 0.20f * titleBreath),
             true,
             true);
@@ -1924,14 +1936,15 @@ public partial class Game1 : Game
                     new Rectangle(bounds.Right - 56, bounds.Center.Y, 44, 2),
                     accent * stagger);
             }
-            _font.Draw(
+            _font.DrawInBox(
                 _spriteBatch,
                 items[i].Label,
-                new Vector2(bounds.Center.X, bounds.Center.Y),
-                selected ? 1.85f : 1.45f,
+                bounds,
+                selected ? 1.48f : 1.24f,
                 selected ? UiTheme.BoneWhite : UiTheme.TextMuted,
-                true,
-                true);
+                TextAlign.Center,
+                paddingX: 60f,
+                shadow: true);
         }
 
         if (items.Count > 0)
@@ -1941,11 +1954,12 @@ public partial class Game1 : Game
 
         if (items.Count > 0)
         {
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 items[_menuSelection].Description,
                 new Vector2(ScreenWidth / 2f, 626f),
-                0.82f,
+                ScreenWidth - 80,
+                0.85f,
                 UiTheme.TextMuted,
                 true,
                 true);
@@ -1957,19 +1971,21 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(0, statusBar.Y, ScreenWidth, 1),
             UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.28f));
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             "NEXTGEN BEDWARS",
-            new Vector2(18, statusBar.Y + 15),
-            0.75f,
+            new Rectangle(18, statusBar.Y, 260, statusBar.Height),
+            0.78f,
             UiTheme.SoulCyan,
-            false,
-            true);
-        _font.Draw(
+            TextAlign.Left,
+            paddingX: 0f,
+            shadow: true);
+        _font.DrawFitted(
             _spriteBatch,
             "W / S 选择   回车确认   ESC 退出",
-            new Vector2(ScreenWidth / 2f, statusBar.Y + 20),
-            0.72f,
+            new Vector2(ScreenWidth / 2f, statusBar.Center.Y),
+            440f,
+            0.76f,
             UiTheme.TextMuted,
             true,
             true);
@@ -1982,39 +1998,43 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(campaignButton.X + 4, campaignButton.Y + 6, 3, campaignButton.Height - 12),
             UiTheme.TarnishedGold);
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             "单人战役",
-            new Vector2(campaignButton.X + 14, campaignButton.Y + 11),
-            0.84f,
+            new Rectangle(campaignButton.X + 14, campaignButton.Y, campaignButton.Width - 50, campaignButton.Height),
+            0.88f,
             campaignHovered ? UiTheme.BoneWhite : UiTheme.TarnishedGold,
-            false,
-            true);
+            TextAlign.Left,
+            paddingX: 0f,
+            shadow: true);
         Rectangle keyChip = new(campaignButton.Right - 30, campaignButton.Y + 8, 20, 20);
         _spriteBatch.Draw(_pixel, keyChip, UiTheme.WithAlpha(UiTheme.VoidBlack, 0.92f));
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             "C",
-            keyChip.Center.ToVector2(),
-            0.76f,
+            keyChip,
+            0.74f,
             UiTheme.TarnishedGold,
-            true,
-            true);
+            TextAlign.Center,
+            paddingX: 2f,
+            shadow: true);
         DrawTextRightAligned(
             "Windows x64 · LAN",
             campaignButton.X - 16,
-            statusBar.Y + 15,
-            0.68f,
+            statusBar.Center.Y,
+            0.72f,
             UiTheme.TextMuted,
-            true);
+            true,
+            verticallyCentered: true);
 
         if (_menuStatusTimer > 0f)
         {
             float alpha = MathHelper.Clamp(_menuStatusTimer, 0f, 1f);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 _menuStatus,
-                new Vector2(ScreenWidth / 2f, 660f),
+                new Vector2(ScreenWidth / 2f, 658f),
+                ScreenWidth - 80,
                 0.85f,
                 UiTheme.WithAlpha(UiTheme.TarnishedGold, alpha),
                 true,
@@ -2032,8 +2052,8 @@ public partial class Game1 : Game
         _font.Draw(
             _spriteBatch,
             "CHARACTER SELECT",
-            new Vector2(ScreenWidth / 2f, 44f),
-            0.95f,
+            new Vector2(ScreenWidth / 2f, 40f),
+            0.9f,
             UiTheme.SoulCyan,
             true,
             true);
@@ -2041,7 +2061,7 @@ public partial class Game1 : Game
             _spriteBatch,
             "选择出战角色",
             new Vector2(ScreenWidth / 2f, 80f),
-            2.9f,
+            2.45f,
             UiTheme.BoneWhite,
             true,
             true);
@@ -2049,11 +2069,12 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(ScreenWidth / 2 - 190, 118, 380, 2),
             UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.48f + 0.32f * breath));
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             MapTheme.Name(_selectedMapStyle) + " · 难度：" + DifficultyInfo.Name(_difficulty) + " · " + TeamPalette.Name(_selectedPlayerTeam),
             new Vector2(ScreenWidth / 2f, 140f),
-            1.02f,
+            ScreenWidth - 80,
+            1.0f,
             teamColor,
             true,
             true);
@@ -2142,19 +2163,21 @@ public partial class Game1 : Game
             }
 
             // Role name, title, description
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 PlayerModelInfo.Name(model),
                 new Vector2(card.Center.X, previewStage.Bottom + 24),
-                selected ? 1.48f : 1.32f,
+                card.Width - 28,
+                selected ? 1.42f : 1.28f,
                 (selected ? UiTheme.BoneWhite : UiTheme.TextMuted) * stagger,
                 true,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 PlayerModelInfo.Title(model),
                 new Vector2(card.Center.X, previewStage.Bottom + 52),
-                0.92f,
+                card.Width - 28,
+                0.9f,
                 UiTheme.WithAlpha(selected ? UiTheme.TarnishedGold : teamColor, 0.92f * stagger),
                 true,
                 true);
@@ -2164,9 +2187,9 @@ public partial class Game1 : Game
                 UiTheme.WithAlpha(selected ? UiTheme.TarnishedGold : UiTheme.Border, 0.48f * stagger));
             DrawWrappedText(
                 PlayerModelInfo.Description(model),
-                new Vector2(card.X + 20, previewStage.Bottom + 82),
+                new Vector2(card.X + 20, previewStage.Bottom + 80),
                 card.Width - 40,
-                0.82f,
+                0.8f,
                 UiTheme.WithAlpha(selected ? UiTheme.BoneWhite : UiTheme.TextMuted, 0.94f * stagger),
                 3);
 
@@ -2174,7 +2197,7 @@ public partial class Game1 : Game
             _font.Draw(
                 _spriteBatch,
                 badgeText,
-                new Vector2(card.Center.X, card.Bottom - 22),
+                new Vector2(card.Center.X, card.Bottom - 20),
                 0.82f,
                 (selected ? UiTheme.TarnishedGold : UiTheme.TextMuted) * stagger,
                 true,
@@ -2188,14 +2211,15 @@ public partial class Game1 : Game
         bool backHovered = backBtn.Contains(mousePos);
 
         _uiSkin.DrawMenuItem(_spriteBatch, _pixel, backBtn, backHovered, 0.94f);
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             "返回选队",
-            backBtn.Center.ToVector2(),
-            1.15f,
+            backBtn,
+            1.1f,
             backHovered ? UiTheme.BoneWhite : UiTheme.TextMuted,
-            true,
-            true);
+            TextAlign.Center,
+            paddingX: 12f,
+            shadow: true);
 
         _uiSkin.DrawMenuItem(_spriteBatch, _pixel, confirmBtn, true, 0.98f);
         _spriteBatch.Draw(
@@ -2206,14 +2230,15 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(confirmBtn.Right - 12, confirmBtn.Y + 6, 4, confirmBtn.Height - 12),
             teamColor);
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             "进入战场",
-            confirmBtn.Center.ToVector2(),
-            confirmHovered ? 1.48f : 1.38f,
+            confirmBtn,
+            confirmHovered ? 1.4f : 1.3f,
             UiTheme.BoneWhite,
-            true,
-            true);
+            TextAlign.Center,
+            paddingX: 20f,
+            shadow: true);
 
         _spriteBatch.Draw(
             _pixel,
@@ -2223,11 +2248,12 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(0, ScreenHeight - 40, ScreenWidth, 1),
             UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.28f));
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             "A / D 或左右键切换   Enter / 再次点击进入战场   ESC 返回选队",
             new Vector2(ScreenWidth / 2f, ScreenHeight - 20f),
-            0.88f,
+            ScreenWidth - 64,
+            0.86f,
             UiTheme.TextMuted,
             true,
             true);
@@ -2385,22 +2411,22 @@ public partial class Game1 : Game
 
     private static Rectangle GetMusicSliderBounds()
     {
-        return new Rectangle(684, 462, 496, 14);
+        return new Rectangle(684, 440, 496, 14);
     }
 
     private static Rectangle GetMenuSoundSliderBounds()
     {
-        return new Rectangle(684, 494, 496, 14);
+        return new Rectangle(684, 490, 496, 14);
     }
 
     private static Rectangle GetHudOpacitySliderBounds()
     {
-        return new Rectangle(684, 526, 496, 14);
+        return new Rectangle(684, 540, 496, 14);
     }
 
     private static Rectangle GetPlayerNameBoxBounds()
     {
-        return new Rectangle(684, 560, 496, 34);
+        return new Rectangle(684, 582, 496, 32);
     }
 
     private static Rectangle GetLanAddressBoxBounds()

@@ -945,23 +945,46 @@ public partial class Game1 : Game
         float scale,
         Color textColor,
         int iconSize = 18,
-        Color? iconTint = null)
+        Color? iconTint = null,
+        float maxWidth = 0f)
     {
         float textX = position.X;
+        float textMaxWidth = maxWidth;
         if (icon != null)
         {
-            Rectangle iconRect = new((int)position.X, (int)position.Y - 1, iconSize, iconSize);
+            float lineH = _font.GetLineHeight(scale);
+            int iconY = (int)MathF.Round(position.Y + (lineH - iconSize) * 0.5f);
+            Rectangle iconRect = new((int)position.X, iconY, iconSize, iconSize);
             _uiSkin.DrawIconFit(_spriteBatch, icon, iconRect, iconTint ?? Color.White);
             textX += iconSize + 6;
+            if (textMaxWidth > 0f)
+            {
+                textMaxWidth = MathF.Max(24f, textMaxWidth - iconSize - 6);
+            }
         }
-        _font.Draw(
-            _spriteBatch,
-            text,
-            new Vector2(textX, position.Y),
-            scale,
-            textColor,
-            false,
-            true);
+        if (textMaxWidth > 0f)
+        {
+            _font.DrawFitted(
+                _spriteBatch,
+                text,
+                new Vector2(textX, position.Y),
+                textMaxWidth,
+                scale,
+                textColor,
+                false,
+                true);
+        }
+        else
+        {
+            _font.Draw(
+                _spriteBatch,
+                text,
+                new Vector2(textX, position.Y),
+                scale,
+                textColor,
+                false,
+                true);
+        }
     }
 
     private void DrawCampaignResourceStrip(
@@ -973,6 +996,7 @@ public partial class Game1 : Game
     {
         float x = position.X;
         float y = position.Y;
+        float lineH = _font.GetLineHeight(scale);
 
         (Texture2D? Icon, string Label)[] entries = includeInsurance
             ? new (Texture2D?, string)[]
@@ -995,10 +1019,11 @@ public partial class Game1 : Game
             string label = entries[i].Label;
             if (icon != null)
             {
+                int iconY = (int)MathF.Round(y + (lineH - iconSize) * 0.5f);
                 _uiSkin.DrawIconFit(
                     _spriteBatch,
                     icon,
-                    new Rectangle((int)x, (int)y - 1, iconSize, iconSize),
+                    new Rectangle((int)x, iconY, iconSize, iconSize),
                     Color.White);
                 x += iconSize + 5;
             }
@@ -1010,7 +1035,7 @@ public partial class Game1 : Game
                 textColor,
                 false,
                 true);
-            x += icon != null ? 72f : 64f;
+            x += MathF.Max(50f, _font.Measure(label, scale).X + 18f);
         }
     }
 
@@ -1043,10 +1068,11 @@ public partial class Game1 : Game
                 Color.White);
             titleX += 26;
         }
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             _campaignRaid.Chapter?.Name ?? "战役任务",
             new Vector2(titleX, healthPanel.Y + 12),
+            healthPanel.Right - 14 - titleX,
             0.88f,
             UiTheme.TarnishedGold,
             false,
@@ -1054,14 +1080,15 @@ public partial class Game1 : Game
 
         Rectangle hpRect = new(healthPanel.X + 16, healthPanel.Y + 38, 336, 20);
         _uiSkin.DrawHpBar(_spriteBatch, _pixel, hpRect, _campaignRaid.HealthRatio, _uiAnim.CampaignHpTrail, 1f);
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             ((int)Math.Ceiling(player.Health)) + " / " + ((int)player.MaxHealth),
-            hpRect.Center.ToVector2(),
+            hpRect,
             0.82f,
             UiTheme.BoneWhite,
-            true,
-            true);
+            TextAlign.Center,
+            paddingX: 8f,
+            shadow: true);
 
         Texture2D? armorIcon = _uiSkin.GetCampaignArmorIcon(_campaignRaid.Equipment.Armor)
             ?? _uiSkin.GetArmorIcon(_campaignRaid.ArmorLevel);
@@ -1121,7 +1148,7 @@ public partial class Game1 : Game
             UiTheme.TarnishedGold,
             false,
             true);
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             !_campaignRaid.TaskMapMatches
                 ? "地图不匹配 · 本局不会结算任务"
@@ -1129,6 +1156,7 @@ public partial class Game1 : Game
                     ? "任务完成 · 前往撤离点"
                     : "当前目标：" + (_campaignRaid.Chapter?.Name ?? "--"),
             new Vector2(objectivePanel.X + 16, objectivePanel.Y + 40),
+            objectivePanel.Width - 32,
             0.9f,
             !_campaignRaid.TaskMapMatches
                 ? UiTheme.Mix(UiTheme.CrimsonBlood, UiTheme.BoneWhite, 0.25f)
@@ -1174,14 +1202,15 @@ public partial class Game1 : Game
                 UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.35f));
             if (textAlpha > 0.01f)
             {
-                _font.Draw(
+                _font.DrawInBox(
                     _spriteBatch,
                     "查 IP · 被定位 " + _campaignRaid.TrackedTimer.ToString("0") + "s",
-                    tracked.Center.ToVector2(),
+                    tracked,
                     0.9f,
                     UiTheme.BoneWhite * textAlpha,
-                    true,
-                    true);
+                    TextAlign.Center,
+                    paddingX: 16f,
+                    shadow: true);
             }
         }
         else if (_campaignRaid.SlowTimer > 0f)
@@ -1198,14 +1227,15 @@ public partial class Game1 : Game
                 UiTheme.Mix(Color.White, UiTheme.SoulCyan, 0.28f));
             if (textAlpha > 0.01f)
             {
-                _font.Draw(
+                _font.DrawInBox(
                     _spriteBatch,
                     "明天再搞 · 移速 -20%  " + _campaignRaid.SlowTimer.ToString("0") + "s",
-                    slowed.Center.ToVector2(),
+                    slowed,
                     0.86f,
                     UiTheme.SoulCyan * textAlpha,
-                    true,
-                    true);
+                    TextAlign.Center,
+                    paddingX: 16f,
+                    shadow: true);
             }
         }
 
@@ -1224,10 +1254,11 @@ public partial class Game1 : Game
             DrawCampaignIconLabel(
                 _uiSkin.GetCampaignLootSprite(RaidLootKind.TrainPart),
                 "重度负重：移速 -15%",
-                new Vector2(heavyTag.X + 12, heavyTag.Y + 8),
+                new Vector2(heavyTag.X + 12, heavyTag.Y + 7),
                 0.82f,
                 UiTheme.Mix(UiTheme.TarnishedGold, UiTheme.CrimsonBlood, 0.28f),
-                18);
+                18,
+                maxWidth: heavyTag.Width - 22);
             debuffY += 40;
         }
         if (_campaignRaid.HasIpDatabase)
@@ -1241,10 +1272,11 @@ public partial class Game1 : Game
             DrawCampaignIconLabel(
                 _uiSkin.GetCampaignLootSprite(RaidLootKind.IpDatabase),
                 $"IP 定位打击：{_campaignRaid.IpStrikeTimer:0.0}s · 撤离 +{_campaignRaid.ExtraExtractionSeconds:0}s",
-                new Vector2(ipTag.X + 12, ipTag.Y + 8),
+                new Vector2(ipTag.X + 12, ipTag.Y + 7),
                 0.78f,
                 UiTheme.Mix(UiTheme.CrimsonBlood, UiTheme.BoneWhite, 0.28f),
-                18);
+                18,
+                maxWidth: ipTag.Width - 22);
             debuffY += 40;
         }
 
@@ -1263,14 +1295,15 @@ public partial class Game1 : Game
             _uiSkin.DrawEventBannerUnfurl(_spriteBatch, _pixel, message, messageUnfurl, 0.96f, bannerTint);
             if (textAlpha > 0.01f)
             {
-                _font.Draw(
+                _font.DrawInBox(
                     _spriteBatch,
                     _campaignRaid.Message,
-                    message.Center.ToVector2(),
+                    message,
                     0.88f,
                     (isDangerEvent ? UiTheme.TarnishedGold : UiTheme.BoneWhite) * textAlpha,
-                    true,
-                    true);
+                    TextAlign.Center,
+                    paddingX: 20f,
+                    shadow: true);
             }
         }
 
@@ -1289,14 +1322,15 @@ public partial class Game1 : Game
                 UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.35f));
             if (textAlpha > 0.01f)
             {
-                _font.Draw(
+                _font.DrawInBox(
                     _spriteBatch,
                     $"黑市账本警报：敌人正在围剿（{_campaignRaid.LedgerAlertTimer:0.0}s）",
-                    ledgerBanner.Center.ToVector2(),
+                    ledgerBanner,
                     0.88f,
                     UiTheme.TarnishedGold * textAlpha,
-                    true,
-                    true);
+                    TextAlign.Center,
+                    paddingX: 20f,
+                    shadow: true);
             }
         }
 
@@ -1445,32 +1479,34 @@ public partial class Game1 : Game
             _font.Draw(
                 _spriteBatch,
                 (i + 1).ToString(),
-                new Vector2(slot.X + 5, slot.Y + 4),
-                0.62f,
+                new Vector2(slot.X + 5, slot.Y + 3),
+                0.6f,
                 selected ? UiTheme.TarnishedGold : UiTheme.TextMuted,
                 false,
                 true);
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 labels[i],
                 new Vector2(slot.Center.X, slot.Bottom - 9),
+                slot.Width - 6,
                 labels[i].Length > 3 ? 0.56f : 0.62f,
                 available
                     ? (selected ? UiTheme.BoneWhite : UiTheme.Text)
                     : UiTheme.WithAlpha(UiTheme.TextMuted, 0.55f),
                 true,
-                true);
+                true,
+                minScale: 0.48f);
             string count = CampaignHotbarCount(i);
             if (count.Length > 0)
             {
-                _font.Draw(
-                    _spriteBatch,
+                DrawTextRightAligned(
                     count,
-                    new Vector2(slot.Right - 11, slot.Y + 9),
-                    0.68f,
+                    slot.Right - 4,
+                    slot.Y + 3,
+                    0.64f,
                     i == 4 && _campaignRaid.ScanRevealTimer > 0f ? UiTheme.SoulCyan : UiTheme.TarnishedGold,
                     true,
-                    true);
+                    maxWidth: slot.Width - 20);
             }
         }
     }
@@ -1621,10 +1657,11 @@ public partial class Game1 : Game
             Vector2 textPos = hasProgress
                 ? new Vector2(prompt.Center.X, prompt.Y + 20)
                 : prompt.Center.ToVector2();
-            _font.Draw(
+            _font.DrawFitted(
                 _spriteBatch,
                 text,
                 textPos,
+                prompt.Width - 36,
                 0.9f,
                 (isExtraction ? UiTheme.Green : UiTheme.BoneWhite) * textAlpha,
                 true,
@@ -1673,10 +1710,11 @@ public partial class Game1 : Game
             UiTheme.TarnishedGold,
             false,
             true);
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             "任务：" + _campaignRaid.GetObjectiveText(),
             new Vector2(panel.X + 26, panel.Y + 96),
+            panel.Width - 52,
             0.86f,
             _campaignRaid.MissionComplete ? UiTheme.Green : UiTheme.BoneWhite,
             false,
@@ -1701,13 +1739,12 @@ public partial class Game1 : Game
             UiTheme.TextMuted,
             false,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "状态",
-            new Vector2(panel.X + 590, panel.Y + 148),
+            panel.Right - 32,
+            panel.Y + 148,
             0.86f,
             UiTheme.TextMuted,
-            true,
             true);
 
         CampaignRaidActor[] actors = _campaignRaid.Actors.Take(9).ToArray();
@@ -1716,7 +1753,7 @@ public partial class Game1 : Game
             CampaignRaidActor actor = actors[i];
             float y = panel.Y + 182 + i * 32;
             Color color = CampaignFactionColor(actor.Faction);
-            _font.Draw(_spriteBatch, actor.Name, new Vector2(panel.X + 32, y), 0.84f, UiTheme.BoneWhite, false, true);
+            _font.DrawFitted(_spriteBatch, actor.Name, new Vector2(panel.X + 32, y), 308f, 0.84f, UiTheme.BoneWhite, false, true);
             DrawCampaignIconLabel(
                 _uiSkin.GetFactionEmblem(actor.Faction),
                 RaidFactionName(actor.Faction),
@@ -1724,13 +1761,12 @@ public partial class Game1 : Game
                 0.84f,
                 color,
                 18);
-            _font.Draw(
-                _spriteBatch,
+            DrawTextRightAligned(
                 actor.Alive ? "存活" : "已击倒",
-                new Vector2(panel.Right - 32, y),
+                panel.Right - 32,
+                y,
                 0.82f,
                 actor.Alive ? UiTheme.TextMuted : UiTheme.Green,
-                true,
                 true);
         }
         _spriteBatch.Draw(
@@ -1794,14 +1830,15 @@ public partial class Game1 : Game
             Rectangle bounds = new(panel.X + 64, panel.Y + 126 + i * 64, panel.Width - 128, 48);
             bool selected = _campaignPauseSelection == i;
             _uiSkin.DrawMenuItem(_spriteBatch, _pixel, bounds, selected, 0.96f);
-            _font.Draw(
+            _font.DrawInBox(
                 _spriteBatch,
                 items[i],
-                bounds.Center.ToVector2(),
-                selected ? 1.25f : 1.08f,
+                bounds,
+                selected ? 1.2f : 1.06f,
                 selected ? UiTheme.TarnishedGold : UiTheme.BoneWhite,
-                true,
-                true);
+                TextAlign.Center,
+                paddingX: 16f,
+                shadow: true);
         }
     }
 
@@ -1833,13 +1870,12 @@ public partial class Game1 : Game
             UiTheme.BoneWhite,
             false,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "Tab / ESC 关闭   世界已暂停",
-            new Vector2(panel.Right - 26, panel.Y + 28),
+            panel.Right - 26,
+            panel.Y + 28,
             0.78f,
             UiTheme.TextMuted,
-            true,
             true);
 
         Rectangle equipment = new(panel.X + 24, panel.Y + 72, 330, 278);
@@ -1878,7 +1914,8 @@ public partial class Game1 : Game
                 new Vector2(equipment.X + 18, equipment.Y + 44 + i * 28),
                 0.76f,
                 equipmentRows[i].Color,
-                18);
+                18,
+                maxWidth: equipment.Width - 36);
         }
 
         _font.Draw(
@@ -1929,10 +1966,11 @@ public partial class Game1 : Game
                         new Rectangle(itemX + 4, itemY + 4, 24, 24),
                         RaidLootInfo.Color(kind));
                 }
-                _font.Draw(
+                _font.DrawFitted(
                     _spriteBatch,
                     RaidLootInfo.Name(kind) + " x" + count,
                     new Vector2(itemX + 40, itemY + 8),
+                    248f,
                     0.78f,
                     UiTheme.BoneWhite,
                     false,
@@ -2013,14 +2051,13 @@ public partial class Game1 : Game
             UiTheme.BoneWhite,
             false,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "危险等级 " + CampaignMapInfo.Danger(style) +
             "    M / ESC 关闭",
-            new Vector2(panel.Right - 26, panel.Y + 24),
+            panel.Right - 26,
+            panel.Y + 24,
             0.78f,
             UiTheme.TextMuted,
-            true,
             true);
         int viewportH = Math.Max(120, panel.Height - 102);
         int viewportW = Math.Max(180, (int)MathF.Round(viewportH * (778f / 518f)));
@@ -2051,10 +2088,14 @@ public partial class Game1 : Game
         {
             Point point = ScaleCampaignMapPoint(extraction.Position, viewport, scaleX, scaleY);
             _spriteBatch.Draw(_pixel, new Rectangle(point.X - 7, point.Y - 7, 14, 14), UiTheme.Green);
+            float labelW = _font.Measure(extraction.Name, 0.62f).X;
+            float labelX = point.X + 10 + labelW > viewport.Right - 6
+                ? MathF.Max(viewport.X + 6, point.X - 10 - labelW)
+                : point.X + 10;
             _font.Draw(
                 _spriteBatch,
                 extraction.Name,
-                new Vector2(point.X + 10, point.Y - 5),
+                new Vector2(labelX, point.Y - 6),
                 0.62f,
                 UiTheme.Green,
                 false,
@@ -2144,13 +2185,12 @@ public partial class Game1 : Game
             UiTheme.BoneWhite,
             false,
             true);
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             "F1 / ESC 关闭",
-            new Vector2(panel.Right - 26, panel.Y + 27),
+            panel.Right - 26,
+            panel.Y + 27,
             0.78f,
             UiTheme.TextMuted,
-            true,
             true);
         if (task == null)
         {
@@ -2232,10 +2272,11 @@ public partial class Game1 : Game
                 CampaignChapter item = campaign.Chapters[i];
                 bool completed = _campaignProgress.IsMissionCompleted(item.Id);
                 bool active = item.Id == task.Id;
-                _font.Draw(
+                _font.DrawFitted(
                     _spriteBatch,
                     (completed ? "[完成] " : active ? "[追踪] " : "[可接] ") + item.Name,
                     new Vector2(panel.X + 42 + (i % 2) * 470, panel.Y + 432 + (i / 2) * 30),
+                    448f,
                     0.72f,
                     completed ? UiTheme.Green : active ? UiTheme.TarnishedGold : UiTheme.TextMuted,
                     false,
@@ -2272,14 +2313,15 @@ public partial class Game1 : Game
                 : UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.35f));
         if (titleAlpha > 0.01f)
         {
-            _font.Draw(
+            _font.DrawInBox(
                 _spriteBatch,
                 title,
-                titleBanner.Center.ToVector2(),
-                2.6f,
+                titleBanner,
+                2.2f,
                 accent * titleAlpha,
-                true,
-                true);
+                TextAlign.Center,
+                paddingX: 20f,
+                shadow: true);
         }
 
         RaidFaction faction = GetActiveCampaignFaction();
@@ -2287,33 +2329,44 @@ public partial class Game1 : Game
         string chapterTitle = _campaignRaid.Chapter?.Name ?? "战役任务";
         if (emblem != null)
         {
+            float chapterW = _font.Measure(chapterTitle, 1.1f).X;
+            int emblemX = (int)MathF.Max(panel.X + 36, panel.Center.X - chapterW / 2f - 30f);
             _uiSkin.DrawIconFit(
                 _spriteBatch,
                 emblem,
-                new Rectangle(panel.Center.X - 160, panel.Y + 96, 22, 22),
+                new Rectangle(emblemX, panel.Y + 95, 22, 22),
                 Color.White);
         }
-        _font.Draw(
+        _font.DrawFitted(
             _spriteBatch,
             chapterTitle,
-            new Vector2(panel.Center.X, panel.Y + 98),
-            1.15f,
+            new Vector2(panel.Center.X, panel.Y + 106),
+            panel.Width - 120,
+            1.1f,
             UiTheme.BoneWhite,
             true,
             true);
 
         string[] lines = _campaignRaid.ResultMessage.Split('\n');
-        float y = panel.Y + 144;
+        float y = panel.Y + 140;
+        float resultBottomLimit = panel.Y + 314;
         foreach (string line in lines)
         {
-            DrawWrappedText(
+            if (y >= resultBottomLimit)
+            {
+                break;
+            }
+            int drawn = _font.DrawWrapped(
+                _spriteBatch,
                 line,
                 new Vector2(panel.X + 68, y),
                 panel.Width - 136,
-                0.96f,
+                0.92f,
                 UiTheme.Text,
-                2);
-            y += 56f;
+                2,
+                lineSpacing: 3f,
+                shadow: true);
+            y += Math.Max(1, drawn) * (_font.GetLineHeight(0.92f) + 3f) + 6f;
         }
 
         _spriteBatch.Draw(

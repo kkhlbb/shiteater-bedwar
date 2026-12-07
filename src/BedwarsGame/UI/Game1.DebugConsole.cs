@@ -500,14 +500,14 @@ public partial class Game1 : Game
 
         Rectangle panel = new(14, 430, ScreenWidth - 28, 276);
         DrawPanel(panel, new Color(5, 9, 15, 245), new Color(110, 220, 170));
-        _font.Draw(_spriteBatch, "开发者控制台", new Vector2(panel.X + 18, panel.Y + 14), 1.2f, new Color(150, 245, 190), false, true);
-        _font.Draw(_spriteBatch, "F1 关闭   help 查看命令   ↑/↓ 历史", new Vector2(panel.Right - 18, panel.Y + 16), 0.9f, Color.LightGray, true, true);
+        _font.Draw(_spriteBatch, "开发者控制台", new Vector2(panel.X + 18, panel.Y + 14), 1.15f, new Color(150, 245, 190), false, true);
+        DrawTextRightAligned("F1 关闭   help 查看命令   ↑/↓ 历史", panel.Right - 18, panel.Y + 16, 0.88f, Color.LightGray, true);
 
-        int outputStart = Math.Max(0, _debugConsoleOutput.Count - 10);
-        int lineY = panel.Y + 48;
+        int outputStart = Math.Max(0, _debugConsoleOutput.Count - 9);
+        int lineY = panel.Y + 46;
         for (int i = outputStart; i < _debugConsoleOutput.Count; i++)
         {
-            _font.Draw(_spriteBatch, _debugConsoleOutput[i], new Vector2(panel.X + 18, lineY), 0.88f, new Color(205, 220, 212), false, false);
+            _font.DrawFitted(_spriteBatch, _debugConsoleOutput[i], new Vector2(panel.X + 18, lineY), panel.Width - 36, 0.84f, new Color(205, 220, 212), false, false);
             lineY += 20;
         }
 
@@ -515,6 +515,7 @@ public partial class Game1 : Game
         _spriteBatch.Draw(_pixel, inputBox, new Color(16, 25, 24));
         _spriteBatch.Draw(_pixel, new Rectangle(inputBox.X, inputBox.Y, inputBox.Width, 2), new Color(75, 150, 112));
         string caret = (int)(_consoleCaretTimer * 2f) % 2 == 0 ? "|" : string.Empty;
-        _font.Draw(_spriteBatch, "> " + _debugConsoleInput + caret, new Vector2(inputBox.X + 10, inputBox.Y + 6), 0.95f, Color.White, false, false);
+        string inputLine = _font.FitTailToWidth("> " + _debugConsoleInput + caret, inputBox.Width - 20, 0.9f);
+        _font.DrawInBox(_spriteBatch, inputLine, inputBox, 0.9f, Color.White, TextAlign.Left, paddingX: 10f, shadow: false, ellipsis: false);
     }
 }

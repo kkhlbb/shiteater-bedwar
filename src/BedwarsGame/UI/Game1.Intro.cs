@@ -259,8 +259,8 @@ public partial class Game1 : Game
 
             if (rev > 0.02f)
             {
-                _font.Draw(_spriteBatch, "赤 石 起 床", new Vector2(ScreenWidth / 2f, 256f), 4.6f, UiTheme.BoneWhite * rev, centered: true);
-                _font.Draw(_spriteBatch, "BED WARS : BEACON & SPY", new Vector2(ScreenWidth / 2f, 344f), 2.1f, UiTheme.TarnishedGold * (rev * 0.98f), centered: true);
+                _font.DrawFitted(_spriteBatch, "赤 石 起 床", new Vector2(ScreenWidth / 2f, 266f), bannerRect.Width - 60, 4.0f, UiTheme.BoneWhite * rev, centered: true, shadow: true);
+                _font.DrawFitted(_spriteBatch, "BED WARS : BEACON & SPY", new Vector2(ScreenWidth / 2f, 348f), bannerRect.Width - 60, 1.45f, UiTheme.TarnishedGold * (rev * 0.98f), centered: true, shadow: true);
             }
 
             DrawIntroMcHotbarAndXp(rev);
@@ -268,7 +268,7 @@ public partial class Game1 : Game
             float promptA = IntroClamp01((t - 18.0f) / 0.65f) * (0.68f + 0.32f * MathF.Sin(t * 4.2f));
             if (promptA > 0.02f)
             {
-                _font.Draw(_spriteBatch, "按 任 意 键 进 入  ·  PRESS ANY KEY TO ENTER", new Vector2(ScreenWidth / 2f, ScreenHeight - 96f), 1.65f, UiTheme.BoneWhite * promptA, centered: true);
+                _font.DrawFitted(_spriteBatch, "按 任 意 键 进 入  ·  PRESS ANY KEY TO ENTER", new Vector2(ScreenWidth / 2f, ScreenHeight - 92f), ScreenWidth - 80, 1.25f, UiTheme.BoneWhite * promptA, centered: true, shadow: true);
             }
         }
 
@@ -278,7 +278,7 @@ public partial class Game1 : Game
         if (t >= IntroSkipGuardSeconds && t < 17.5f)
         {
             float skipA = IntroClamp01((t - IntroSkipGuardSeconds) / 0.5f) * 0.72f;
-            _font.Draw(_spriteBatch, "[任意键 / 点击] 跳过开场", new Vector2(ScreenWidth - 150f, ScreenHeight - 33f), 1.35f, UiTheme.TextMuted * skipA, centered: true);
+            DrawTextRightAligned("[任意键 / 点击] 跳过开场", ScreenWidth - 24f, ScreenHeight - IntroCinemaBarHeight / 2f, 1.0f, UiTheme.TextMuted * skipA, true, verticallyCentered: true);
         }
 
         // Gold transition flash at scene cuts
@@ -441,8 +441,8 @@ public partial class Game1 : Game
             return;
         }
 
-        _font.Draw(_spriteBatch, cn, new Vector2(ScreenWidth / 2f, y), 3.0f, UiTheme.BoneWhite * alpha, centered: true);
-        _font.Draw(_spriteBatch, en, new Vector2(ScreenWidth / 2f, y + 54f), 1.55f, enColor * (alpha * 0.94f), centered: true);
+        _font.DrawFitted(_spriteBatch, cn, new Vector2(ScreenWidth / 2f, y), ScreenWidth - 120, 2.5f, UiTheme.BoneWhite * alpha, centered: true, shadow: true);
+        _font.DrawFitted(_spriteBatch, en, new Vector2(ScreenWidth / 2f, y + 52f), ScreenWidth - 120, 1.05f, enColor * (alpha * 0.94f), centered: true, shadow: true);
     }
 
     private void DrawIntroSpeedBridgeBlocks(float progress, int y, float alpha)
@@ -527,7 +527,7 @@ public partial class Game1 : Game
             Rectangle slotRect = new(x, sy, slotSize, slotSize);
             UiSlotStyle style = i == 0 ? UiSlotStyle.Selected : UiSlotStyle.Normal;
             _uiSkin.DrawSlot(_spriteBatch, _pixel, slotRect, style, icons[i], rev * 0.95f, iconPadding: 10);
-            _font.Draw(_spriteBatch, (i + 1).ToString(), new Vector2(x + 6f, sy + 4f), 1.15f, UiTheme.TarnishedGold * (rev * 0.88f));
+            _font.Draw(_spriteBatch, (i + 1).ToString(), new Vector2(x + 6f, sy + 3f), 0.72f, UiTheme.TarnishedGold * (rev * 0.88f), false, true);
         }
     }
 

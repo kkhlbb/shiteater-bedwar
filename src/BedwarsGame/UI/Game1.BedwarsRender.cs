@@ -730,7 +730,7 @@ public partial class Game1 : Game
                     break;
                 case PieceKind.Shop:
                     DrawBlock(piece, new Color(45, 90, 110));
-                    _font.Draw(_spriteBatch, "$", piece.Center, 1.7f, Color.White, true, true);
+                    _font.Draw(_spriteBatch, "$", piece.Center, 1.4f, Color.White, true, true);
                     break;
                 case PieceKind.Teleporter:
                     DrawTeleporter(piece);
@@ -850,7 +850,7 @@ public partial class Game1 : Game
                 Rectangle beam = new((int)beacon.Position.X - 10, (int)beacon.Position.Y - height, 20, height);
                 _spriteBatch.Draw(_pixel, beam, deployColor * 0.35f);
                 _spriteBatch.Draw(_glow, beacon.Position, null, deployColor * 0.45f, 0f, new Vector2(64, 64), 0.8f, SpriteEffects.None, 0f);
-                _font.Draw(_spriteBatch, beacon.DeployTimer.ToString("0.0"), beacon.Position - new Vector2(0f, 36f), 1.5f, Color.White, true, true);
+                _font.Draw(_spriteBatch, beacon.DeployTimer.ToString("0.0"), beacon.Position - new Vector2(0f, 36f), 1.2f, Color.White, true, true);
             }
 
             Rectangle pad = new((int)beacon.Position.X - 15, (int)beacon.Position.Y - 15, 30, 30);
@@ -1051,7 +1051,7 @@ public partial class Game1 : Game
         _font.Draw(_spriteBatch, player.Name, new Vector2(player.Position.X, barY - 14f), 1.25f, body, true, true);
         if (player.IsDisguised)
         {
-            _font.Draw(_spriteBatch, "?", player.Position + new Vector2(0f, 24f), 1.3f, body, true, true);
+            _font.Draw(_spriteBatch, "?", player.Position + new Vector2(0f, 24f), 1.1f, body, true, true);
         }
 
         if (player.IsControlled)
@@ -1337,13 +1337,14 @@ public partial class Game1 : Game
                 _pixel,
                 new Rectangle(alivePanel.X + 12, alivePanel.Y + 4, alivePanel.Width - 24, 2),
                 UiTheme.WithAlpha(UiTheme.CrimsonBlood, _hudOpacity * 0.85f));
-            _font.Draw(_spriteBatch, "剩余人数", new Vector2(topRightX + TopHudPanelWidth / 2f, alivePanelY + 20), 1.15f, UiTheme.WithAlpha(UiTheme.TarnishedGold, _hudOpacity), true, true);
-            float aliveCursor = topRightX + 20;
-            foreach (TeamColor team in TeamPalette.All)
+            _font.Draw(_spriteBatch, "剩余人数", new Vector2(topRightX + TopHudPanelWidth / 2f, alivePanelY + 22), 1.05f, UiTheme.WithAlpha(UiTheme.TarnishedGold, _hudOpacity), true, true);
+            int teamColWidth = (TopHudPanelWidth - 32) / TeamPalette.All.Length;
+            for (int ti = 0; ti < TeamPalette.All.Length; ti++)
             {
+                TeamColor team = TeamPalette.All[ti];
                 string segment = TeamPalette.Name(team)[0].ToString() + _world.Players.Count(p => p.Alive && p.Team == team);
-                _font.Draw(_spriteBatch, segment, new Vector2(aliveCursor, alivePanelY + 52), 1.35f, UiTheme.WithAlpha(TeamPalette.Color(team), _hudOpacity), false, true);
-                aliveCursor += _font.Measure(segment, 1.35f).X + _font.Measure("  ", 1.35f).X;
+                float colCenterX = topRightX + 16 + ti * teamColWidth + teamColWidth / 2f;
+                _font.DrawFitted(_spriteBatch, segment, new Vector2(colCenterX, alivePanelY + 66), teamColWidth - 6, 1.25f, UiTheme.WithAlpha(TeamPalette.Color(team), _hudOpacity), true, true);
             }
         }
 
@@ -1373,7 +1374,7 @@ public partial class Game1 : Game
                 UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.35f));
             if (centerTextAlpha > 0.01f)
             {
-                _font.Draw(_spriteBatch, centerText, new Vector2(ScreenWidth / 2f, centerBanner.Center.Y), centerTextScale, UiTheme.WithAlpha(UiTheme.TarnishedGold, centerTextAlpha), true, true);
+                _font.DrawInBox(_spriteBatch, centerText, centerBanner, centerTextScale, UiTheme.WithAlpha(UiTheme.TarnishedGold, centerTextAlpha), TextAlign.Center, paddingX: 20f, shadow: true);
             }
         }
         else
@@ -1387,7 +1388,7 @@ public partial class Game1 : Game
                 : UiTheme.BoneWhite;
             if (centerTextAlpha > 0.01f)
             {
-                _font.Draw(_spriteBatch, centerText, new Vector2(ScreenWidth / 2f, centerBanner.Center.Y), centerTextScale, UiTheme.WithAlpha(centerColor, centerTextAlpha), true, true);
+                _font.DrawInBox(_spriteBatch, centerText, centerBanner, centerTextScale, UiTheme.WithAlpha(centerColor, centerTextAlpha), TextAlign.Center, paddingX: 20f, shadow: true);
             }
         }
 
@@ -1401,13 +1402,13 @@ public partial class Game1 : Game
             _uiSkin.DrawPanel9Slice(_spriteBatch, _pixel, deathPanel, 0.96f, UiTheme.Mix(Color.White, UiTheme.CrimsonBlood, 0.18f));
             if (_world.IsBedAlive(player.Team))
             {
-                _font.Draw(_spriteBatch, "你已死亡", new Vector2(ScreenWidth / 2f, 250f), 2.4f, UiTheme.CrimsonBlood, true, true);
-                _font.Draw(_spriteBatch, "重生倒计时 " + Math.Max(0f, player.RespawnTimer).ToString("0.0"), new Vector2(ScreenWidth / 2f, 315f), 1.7f, UiTheme.SoulCyan, true, true);
+                _font.DrawFitted(_spriteBatch, "你已死亡", new Vector2(ScreenWidth / 2f, 248f), deathPanel.Width - 48, 2.2f, UiTheme.CrimsonBlood, true, true);
+                _font.DrawFitted(_spriteBatch, "重生倒计时 " + Math.Max(0f, player.RespawnTimer).ToString("0.0"), new Vector2(ScreenWidth / 2f, 312f), deathPanel.Width - 48, 1.55f, UiTheme.SoulCyan, true, true);
             }
             else
             {
-                _font.Draw(_spriteBatch, "你的床已被摧毁", new Vector2(ScreenWidth / 2f, 250f), 2.2f, UiTheme.CrimsonBlood, true, true);
-                _font.Draw(_spriteBatch, "无法重生，等待队伍淘汰", new Vector2(ScreenWidth / 2f, 315f), 1.6f, UiTheme.TextMuted, true, true);
+                _font.DrawFitted(_spriteBatch, "你的床已被摧毁", new Vector2(ScreenWidth / 2f, 248f), deathPanel.Width - 48, 2.0f, UiTheme.CrimsonBlood, true, true);
+                _font.DrawFitted(_spriteBatch, "无法重生，等待队伍淘汰", new Vector2(ScreenWidth / 2f, 312f), deathPanel.Width - 48, 1.45f, UiTheme.TextMuted, true, true);
             }
         }
 
@@ -1431,35 +1432,38 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(panel.X + 12, panel.Y + 4, panel.Width - 24, 2),
             UiTheme.WithAlpha(UiTheme.Mix(UiTheme.TarnishedGold, teamColor, 0.35f), _hudOpacity * 0.85f));
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             "资源",
-            new Vector2(panel.X + 16, panel.Y + 18),
-            0.9f,
+            new Rectangle(panel.X + 14, panel.Y + 8, 56, 26),
+            0.88f,
             UiTheme.WithAlpha(UiTheme.TarnishedGold, _hudOpacity),
-            false,
-            true);
+            TextAlign.Left,
+            paddingX: 0f,
+            shadow: true);
 
         float hpRatio = player.MaxHealth > 0f ? MathHelper.Clamp(player.Health / player.MaxHealth, 0f, 1f) : 0f;
-        Rectangle hpBar = new(panel.X + 76, panel.Y + 11, 240, 16);
+        Rectangle hpBar = new(panel.X + 74, panel.Y + 13, 240, 16);
         _uiSkin.DrawHpBar(_spriteBatch, _pixel, hpBar, hpRatio, _uiAnim.BedwarsHpTrail, _hudOpacity);
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             (int)Math.Ceiling(player.Health) + "/" + (int)player.MaxHealth,
-            hpBar.Center.ToVector2(),
+            hpBar,
             0.72f,
             UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity),
-            true,
-            true);
+            TextAlign.Center,
+            paddingX: 4f,
+            shadow: true);
 
-        _font.Draw(
-            _spriteBatch,
+        DrawTextRightAligned(
             TeamPalette.Name(player.Team),
-            new Vector2(panel.Right - 16, panel.Y + 18),
-            0.9f,
+            panel.Right - 14,
+            panel.Y + 21,
+            0.88f,
             UiTheme.WithAlpha(teamColor, _hudOpacity),
             true,
-            true);
+            verticallyCentered: true,
+            maxWidth: 96f);
         _spriteBatch.Draw(
             _pixel,
             new Rectangle(panel.X + 14, panel.Y + 37, panel.Width - 28, 1),
@@ -1564,23 +1568,16 @@ public partial class Game1 : Game
         }
 
         const float labelScale = 0.78f;
-        bool valueUsesSystemFont = false;
-        for (int i = 0; i < value.Length; i++)
-        {
-            if (value[i] > 127)
-            {
-                valueUsesSystemFont = true;
-                break;
-            }
-        }
         float popNorm = Math.Clamp(popTimer / 0.35f, 0f, 1f);
         float popBump = popNorm > 0f ? MathF.Sin(popNorm * MathF.PI) : 0f;
-        float valueScale = (valueUsesSystemFont ? 0.88f : 1.22f) * (1f + 0.24f * popBump);
+        float valueScale = 0.86f * (1f + 0.22f * popBump);
         Vector2 labelSize = _font.Measure(label, labelScale);
-        Vector2 valueSize = _font.Measure(value, valueScale);
         float rowCenter = y + 9f;
         float labelX = x + 19f;
-        float valueX = label.Length > 1 ? x + 53f : x + 38f;
+        float valueX = MathF.Max(labelX + labelSize.X + 4f, label.Length > 1 ? x + 52f : x + 38f);
+        float maxValueWidth = MathF.Max(28f, 96f - (valueX - x));
+        (string fittedValue, float fittedValueScale) = _font.FitTextToWidth(value, maxValueWidth, valueScale, minScale: 0.56f, ellipsis: true);
+        Vector2 valueSize = _font.Measure(fittedValue, fittedValueScale);
         Color highlightTarget = popHighlightColor ?? UiTheme.TarnishedGold;
         Color valueColor = popNorm > 0f
             ? UiTheme.Mix(UiTheme.BoneWhite, highlightTarget, 0.45f + 0.40f * popBump)
@@ -1595,9 +1592,9 @@ public partial class Game1 : Game
             true);
         _font.Draw(
             _spriteBatch,
-            value,
+            fittedValue,
             new Vector2(valueX, rowCenter - valueSize.Y / 2f),
-            valueScale,
+            fittedValueScale,
             UiTheme.WithAlpha(valueColor, _hudOpacity),
             false,
             true);
@@ -1625,22 +1622,24 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(panel.X + 12, panel.Y + 4, panel.Width - 24, 2),
             UiTheme.WithAlpha(UiTheme.TarnishedGold, _hudOpacity * 0.75f));
-        _font.Draw(
+        _font.DrawInBox(
             _spriteBatch,
             "队伍床耐久",
-            new Vector2(panel.X + 16, panel.Y + 18),
-            0.9f,
+            new Rectangle(panel.X + 14, panel.Y + 8, 220, 26),
+            0.88f,
             UiTheme.WithAlpha(UiTheme.TarnishedGold, _hudOpacity),
-            false,
-            true);
-        _font.Draw(
-            _spriteBatch,
+            TextAlign.Left,
+            paddingX: 0f,
+            shadow: true);
+        DrawTextRightAligned(
             "击杀 " + player.KillCount,
-            new Vector2(panel.Right - 16, panel.Y + 17),
-            0.86f,
+            panel.Right - 14,
+            panel.Y + 21,
+            0.84f,
             UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity),
             true,
-            true);
+            verticallyCentered: true,
+            maxWidth: 140f);
         _spriteBatch.Draw(
             _pixel,
             new Rectangle(panel.X + 14, panel.Y + 37, panel.Width - 28, 1),
@@ -1671,13 +1670,12 @@ public partial class Game1 : Game
                 false,
                 true);
             string healthText = bedAlive ? ((int)Math.Ceiling(hp)).ToString() : "破";
-            _font.Draw(
-                _spriteBatch,
+            DrawTextRightAligned(
                 healthText,
-                new Vector2(cellX + 176, cellY),
+                cellX + 176,
+                cellY,
                 0.78f,
                 UiTheme.WithAlpha(bedAlive ? UiTheme.BoneWhite : UiTheme.CrimsonBlood, _hudOpacity),
-                true,
                 true);
 
             Rectangle bar = new(cellX, cellY + 18, 176, 10);
@@ -1740,8 +1738,8 @@ public partial class Game1 : Game
             _font.Draw(
                 _spriteBatch,
                 (i + 1).ToString(),
-                new Vector2(bounds.X + 5, bounds.Y + 3),
-                0.75f,
+                new Vector2(bounds.X + 5, bounds.Y + 2),
+                0.68f,
                 UiTheme.WithAlpha(keyColor, _hudOpacity),
                 false,
                 true);
@@ -1774,7 +1772,7 @@ public partial class Game1 : Game
         {
             healthText += "   传送 " + player.TeleportCooldown.ToString("0.0");
         }
-        _font.Draw(_spriteBatch, healthText, health.Center.ToVector2(), 1.02f, UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity), true, true);
+        _font.DrawInBox(_spriteBatch, healthText, health, 0.92f, UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity), TextAlign.Center, paddingX: 12f, shadow: true);
     }
 
     private static float GetHotbarSlotCooldownRatio(Player player, int slotIndex, ItemType item, bool unlocked)
@@ -2143,13 +2141,13 @@ public partial class Game1 : Game
             UiTheme.WithAlpha(accent, _hudOpacity * 0.85f));
 
         int stepNumber = Math.Min(12, (int)_tutorialStep + 1);
-        _font.Draw(_spriteBatch, "新手教程  " + stepNumber + "/12", new Vector2(panel.X + 18, panel.Y + 16), 1.2f, UiTheme.WithAlpha(accent, _hudOpacity), false, true);
-        DrawWrappedText(GetTutorialObjective(), new Vector2(panel.X + 18, panel.Y + 52), panel.Width - 36, 1.0f, UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity), 3);
-        DrawWrappedText(GetTutorialHint(), new Vector2(panel.X + 18, panel.Y + 124), panel.Width - 36, 0.88f, UiTheme.WithAlpha(UiTheme.TextMuted, _hudOpacity), 4);
+        _font.Draw(_spriteBatch, "新手教程  " + stepNumber + "/12", new Vector2(panel.X + 16, panel.Y + 14), 1.05f, UiTheme.WithAlpha(accent, _hudOpacity), false, true);
+        DrawWrappedText(GetTutorialObjective(), new Vector2(panel.X + 16, panel.Y + 46), panel.Width - 32, 0.92f, UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity), 3);
+        DrawWrappedText(GetTutorialHint(), new Vector2(panel.X + 16, panel.Y + 120), panel.Width - 32, 0.82f, UiTheme.WithAlpha(UiTheme.TextMuted, _hudOpacity), 3);
 
         if (_tutorialStepFlashTimer > 0f)
         {
-            _font.Draw(_spriteBatch, "目标完成", new Vector2(panel.Right - 18, panel.Y + 18), 0.9f, UiTheme.WithAlpha(UiTheme.Green, _hudOpacity), true, true);
+            DrawTextRightAligned("目标完成", panel.Right - 16, panel.Y + 16, 0.85f, UiTheme.WithAlpha(UiTheme.Green, _hudOpacity), true);
         }
     }
 
@@ -2209,37 +2207,37 @@ public partial class Game1 : Game
             _ => "战斗道具"
         };
         string title = "基地商店 - " + category + "  (页 " + (page + 1) + "/3)";
-        _font.Draw(_spriteBatch, title, new Vector2(panel.Center.X, panel.Y + 34), 1.48f, UiTheme.WithAlpha(UiTheme.TarnishedGold, modalAlpha), true, true);
+        _font.DrawFitted(_spriteBatch, title, new Vector2(panel.Center.X, panel.Y + 34), panel.Width - 48, 1.4f, UiTheme.WithAlpha(UiTheme.TarnishedGold, modalAlpha), true, true);
 
-        string[] lines = page switch
+        (string Name, string Cost)[] lines = page switch
         {
             0 => new[]
             {
-                "[1] 方块 +32               6 铁",
-                "[2] 信标工具包 +1          6 铁",
-                "[3] 间谍识破器 +3          8 金",
-                "[4] 蓝队伪装              10 金",
-                "[5] 绿队伪装              10 金",
-                "[6] 黄队伪装              10 金",
-                "[7] 生命上限 +20 (最多3次)  6 钻"
+                ("[1] 方块 +32", "6 铁"),
+                ("[2] 信标工具包 +1", "6 铁"),
+                ("[3] 间谍识破器 +3", "8 金"),
+                ("[4] 蓝队伪装", "10 金"),
+                ("[5] 绿队伪装", "10 金"),
+                ("[6] 黄队伪装", "10 金"),
+                ("[7] 生命上限 +20 (最多3次)", "6 钻")
             },
             1 => new[]
             {
-                "[1] 石剑 Lv1             10 铁",
-                "[2] 铁剑 Lv2             15 金",
-                "[3] 钻石剑 Lv3          10 钻",
-                "[4] 铁护甲 Lv1          20 金",
-                "[5] 钻石护甲 Lv2        20 钻",
-                "[6] 金苹果 +1           5 金",
-                "[7] 速度药水 10秒       10 金",
-                "[8] 剪刀               10 铁"
+                ("[1] 石剑 Lv1", "10 铁"),
+                ("[2] 铁剑 Lv2", "15 金"),
+                ("[3] 钻石剑 Lv3", "10 钻"),
+                ("[4] 铁护甲 Lv1", "20 金"),
+                ("[5] 钻石护甲 Lv2", "20 钻"),
+                ("[6] 金苹果 +1", "5 金"),
+                ("[7] 速度药水 10秒", "10 金"),
+                ("[8] 剪刀", "10 铁")
             },
             _ => new[]
             {
-                "[1] 弓                  15 铁",
-                "[2] 箭矢 +16             8 铁",
-                "[3] TNT +1              10 金",
-                "[4] 烈焰弹 +2            8 金"
+                ("[1] 弓", "15 铁"),
+                ("[2] 箭矢 +16", "8 铁"),
+                ("[3] TNT +1", "10 金"),
+                ("[4] 烈焰弹 +2", "8 金")
             }
         };
 
@@ -2286,14 +2284,24 @@ public partial class Game1 : Game
             Color lineColor = rejectFlash > 0.01f
                 ? UiTheme.Mix(UiTheme.BoneWhite, UiTheme.CrimsonBlood, rejectFlash * 0.65f)
                 : (hovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite);
-            _font.Draw(
+            _font.DrawInBox(
                 _spriteBatch,
-                lines[i],
-                new Vector2(drawBounds.X + 48, drawBounds.Y + 9),
-                1.2f,
+                lines[i].Name,
+                new Rectangle(drawBounds.X + 48, drawBounds.Y, drawBounds.Width - 150, drawBounds.Height),
+                1.12f,
                 UiTheme.WithAlpha(lineColor, modalAlpha),
-                false,
-                true);
+                TextAlign.Left,
+                paddingX: 0f,
+                shadow: true);
+            _font.DrawInBox(
+                _spriteBatch,
+                lines[i].Cost,
+                new Rectangle(drawBounds.Right - 96, drawBounds.Y, 82, drawBounds.Height),
+                1.08f,
+                UiTheme.WithAlpha(hovered ? UiTheme.TarnishedGold : UiTheme.SoulCyan, modalAlpha),
+                TextAlign.Right,
+                paddingX: 0f,
+                shadow: true);
         }
 
         if (_uiAnim.ConfirmPulseAlpha > 0.01f)
@@ -2314,9 +2322,9 @@ public partial class Game1 : Game
         bool nextHovered = canGoNext && nextButton.Contains(mousePosition);
         _uiSkin.DrawMenuItem(_spriteBatch, _pixel, previousButton, prevHovered, canGoPrevious ? 0.96f : 0.45f);
         _uiSkin.DrawMenuItem(_spriteBatch, _pixel, nextButton, nextHovered, canGoNext ? 0.96f : 0.45f);
-        _font.Draw(_spriteBatch, "Q / ← 上一页", previousButton.Center.ToVector2(), 0.95f, canGoPrevious ? (prevHovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite) : UiTheme.TextMuted * 0.55f, true, true);
-        _font.Draw(_spriteBatch, "E / → 下一页", nextButton.Center.ToVector2(), 0.95f, canGoNext ? (nextHovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite) : UiTheme.TextMuted * 0.55f, true, true);
-        _font.Draw(_spriteBatch, "鼠标悬停后点击商品购买   ESC 关闭", new Vector2(panel.Center.X, panel.Bottom - 22), 0.9f, UiTheme.TextMuted, true, true);
+        _font.DrawInBox(_spriteBatch, "Q / ← 上一页", previousButton, 0.92f, canGoPrevious ? (prevHovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite) : UiTheme.TextMuted * 0.55f, TextAlign.Center, paddingX: 10f, shadow: true);
+        _font.DrawInBox(_spriteBatch, "E / → 下一页", nextButton, 0.92f, canGoNext ? (nextHovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite) : UiTheme.TextMuted * 0.55f, TextAlign.Center, paddingX: 10f, shadow: true);
+        _font.DrawFitted(_spriteBatch, "鼠标悬停后点击商品购买   ESC 关闭", new Vector2(panel.Center.X, panel.Bottom - 22), panel.Width - 40, 0.88f, UiTheme.TextMuted, true, true);
     }
 
     private void DrawBeaconUi()
@@ -2377,13 +2385,20 @@ public partial class Game1 : Game
             Color lineColor = clickable
                 ? (hovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite)
                 : UiTheme.TextMuted;
-            _font.Draw(_spriteBatch, lines[i], new Vector2(panel.Center.X, panel.Y + 110 + i * 48), 1.4f, lineColor, true, true);
+            if (clickable)
+            {
+                _font.DrawInBox(_spriteBatch, lines[i], GetBeaconOptionBounds(i), 1.25f, lineColor, TextAlign.Center, paddingX: 16f, shadow: true);
+            }
+            else
+            {
+                _font.DrawFitted(_spriteBatch, lines[i], new Vector2(panel.Center.X, panel.Y + 110 + i * 48), panel.Width - 80, 1.15f, lineColor, true, true);
+            }
         }
 
         Rectangle closeButton = GetBeaconCloseButtonBounds();
         bool closeHovered = closeButton.Contains(mousePosition);
         _uiSkin.DrawMenuItem(_spriteBatch, _pixel, closeButton, closeHovered, 0.96f);
-        _font.Draw(_spriteBatch, "关闭 / ESC", closeButton.Center.ToVector2(), 1.0f, closeHovered ? UiTheme.TarnishedGold : UiTheme.TextMuted, true, true);
+        _font.DrawInBox(_spriteBatch, "关闭 / ESC", closeButton, 1.0f, closeHovered ? UiTheme.TarnishedGold : UiTheme.TextMuted, TextAlign.Center, paddingX: 12f, shadow: true);
     }
 
     private void DrawTeleportUi()
@@ -2443,7 +2458,7 @@ public partial class Game1 : Game
                 string owner = beacon.Team == _world.Controlled.Team ? "己方" : "突袭";
                 int distance = (int)Vector2.Distance(_world.Controlled.Position, beacon.Position);
                 string line = "[" + (i + 1) + "] " + TeamPalette.Name(beacon.Team) + "  " + owner + "  " + distance;
-                _font.Draw(_spriteBatch, line, new Vector2(itemBounds.X + 36, itemBounds.Y + 7), 1.15f, hovered ? UiTheme.TarnishedGold : teamColor, false, true);
+                _font.DrawInBox(_spriteBatch, line, new Rectangle(itemBounds.X + 36, itemBounds.Y, itemBounds.Width - 46, itemBounds.Height), 1.05f, hovered ? UiTheme.TarnishedGold : teamColor, TextAlign.Left, paddingX: 0f, shadow: true);
             }
         }
 
@@ -2458,7 +2473,7 @@ public partial class Game1 : Game
         Rectangle closeButton = GetTeleportCloseButtonBounds();
         bool closeHovered = closeButton.Contains(mousePosition);
         _uiSkin.DrawMenuItem(_spriteBatch, _pixel, closeButton, closeHovered, 0.96f);
-        _font.Draw(_spriteBatch, "关闭 / ESC", closeButton.Center.ToVector2(), 1.0f, closeHovered ? UiTheme.TarnishedGold : UiTheme.TextMuted, true, true);
+        _font.DrawInBox(_spriteBatch, "关闭 / ESC", closeButton, 1.0f, closeHovered ? UiTheme.TarnishedGold : UiTheme.TextMuted, TextAlign.Center, paddingX: 12f, shadow: true);
     }
 
     private void DrawTeleportMiniMap(
@@ -2645,14 +2660,16 @@ public partial class Game1 : Game
             _uiSkin.DrawMenuItem(_spriteBatch, _pixel, bounds, hovered, 0.96f);
         }
 
-        _font.Draw(_spriteBatch, "[1] 存入多余资源", new Vector2(panel.Center.X, panel.Y + 200), 1.5f, option0Hovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite, true, true);
-        _font.Draw(_spriteBatch, "将身上所有铁 / 金 / 钻存入队伍仓库", new Vector2(panel.Center.X, panel.Y + 240), 1.1f, UiTheme.TextMuted, true, true);
-        _font.Draw(_spriteBatch, "[2] 取出资源", new Vector2(panel.Center.X, panel.Y + 290), 1.5f, option1Hovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite, true, true);
-        _font.Draw(_spriteBatch, "每次最多取出 16 铁 / 8 金 / 2 钻", new Vector2(panel.Center.X, panel.Y + 330), 1.1f, UiTheme.TextMuted, true, true);
+        Rectangle opt0 = GetWarehouseOptionBounds(0);
+        Rectangle opt1 = GetWarehouseOptionBounds(1);
+        _font.DrawInBox(_spriteBatch, "[1] 存入多余资源", opt0, 1.35f, option0Hovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite, TextAlign.Center, paddingX: 16f, shadow: true);
+        _font.DrawFitted(_spriteBatch, "将身上所有铁 / 金 / 钻存入队伍仓库", new Vector2(panel.Center.X, opt0.Bottom + 16), panel.Width - 48, 0.98f, UiTheme.TextMuted, true, true);
+        _font.DrawInBox(_spriteBatch, "[2] 取出资源", opt1, 1.35f, option1Hovered ? UiTheme.TarnishedGold : UiTheme.BoneWhite, TextAlign.Center, paddingX: 16f, shadow: true);
+        _font.DrawFitted(_spriteBatch, "每次最多取出 16 铁 / 8 金 / 2 钻", new Vector2(panel.Center.X, opt1.Bottom + 16), panel.Width - 48, 0.98f, UiTheme.TextMuted, true, true);
         Rectangle closeButton = GetWarehouseCloseButtonBounds();
         bool closeHovered = closeButton.Contains(mousePosition);
         _uiSkin.DrawMenuItem(_spriteBatch, _pixel, closeButton, closeHovered, 0.96f);
-        _font.Draw(_spriteBatch, "关闭 / ESC", closeButton.Center.ToVector2(), 1.0f, closeHovered ? UiTheme.TarnishedGold : UiTheme.TextMuted, true, true);
+        _font.DrawInBox(_spriteBatch, "关闭 / ESC", closeButton, 1.0f, closeHovered ? UiTheme.TarnishedGold : UiTheme.TextMuted, TextAlign.Center, paddingX: 12f, shadow: true);
     }
 
     private static Rectangle GetShopItemBounds(int index)
@@ -2719,7 +2736,7 @@ public partial class Game1 : Game
                 : "观战模式 - 回车重开   V 自由视角";
             Rectangle banner = new(ScreenWidth / 2 - 260, 10, 520, 38);
             _uiSkin.DrawEventBanner(_spriteBatch, _pixel, banner, _hudOpacity * 0.92f);
-            _font.Draw(_spriteBatch, text, new Vector2(ScreenWidth / 2f, 29f), 1.2f, UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity), true, true);
+            _font.DrawInBox(_spriteBatch, text, banner, 1.08f, UiTheme.WithAlpha(UiTheme.BoneWhite, _hudOpacity), TextAlign.Center, paddingX: 16f, shadow: true);
             return;
         }
 
@@ -2729,18 +2746,19 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(panel.X + 18, panel.Y + 6, panel.Width - 36, 2),
             UiTheme.WithAlpha(UiTheme.CrimsonBlood, 0.85f));
-        _font.Draw(_spriteBatch, "你的队伍已被淘汰", new Vector2(ScreenWidth / 2f, 210f), 2.6f, UiTheme.CrimsonBlood, true, true);
-        _font.Draw(_spriteBatch, _world.ResultMessage, new Vector2(ScreenWidth / 2f, 280f), 1.2f, UiTheme.SoulCyan, true, true);
-        _font.Draw(
+        _font.DrawFitted(_spriteBatch, "你的队伍已被淘汰", new Vector2(ScreenWidth / 2f, 210f), panel.Width - 48, 2.35f, UiTheme.CrimsonBlood, true, true);
+        _font.DrawFitted(_spriteBatch, _world.ResultMessage, new Vector2(ScreenWidth / 2f, 280f), panel.Width - 48, 1.15f, UiTheme.SoulCyan, true, true);
+        _font.DrawFitted(
             _spriteBatch,
             _lanClient ? "按回车 返回主菜单" : "按回车 重开游戏",
-            new Vector2(ScreenWidth / 2f, 360f),
-            1.6f,
+            new Vector2(ScreenWidth / 2f, 356f),
+            panel.Width - 48,
+            1.45f,
             UiTheme.TarnishedGold,
             true,
             true);
-        _font.Draw(_spriteBatch, "按 S 隐藏提示   按 V 切换自由视角", new Vector2(ScreenWidth / 2f, 420f), 1.4f, UiTheme.TextMuted, true, true);
-        _font.Draw(_spriteBatch, "按 ESC 返回主菜单", new Vector2(ScreenWidth / 2f, 470f), 1.2f, UiTheme.TextMuted, true, true);
+        _font.DrawFitted(_spriteBatch, "按 S 隐藏提示   按 V 切换自由视角", new Vector2(ScreenWidth / 2f, 416f), panel.Width - 48, 1.25f, UiTheme.TextMuted, true, true);
+        _font.DrawFitted(_spriteBatch, "按 ESC 返回主菜单", new Vector2(ScreenWidth / 2f, 464f), panel.Width - 48, 1.1f, UiTheme.TextMuted, true, true);
     }
 
     private void DrawAnnouncement()
@@ -2757,14 +2775,15 @@ public partial class Game1 : Game
         _uiSkin.DrawEventBannerUnfurl(_spriteBatch, _pixel, banner, unfurl, alpha);
         if (textAlpha > 0.01f)
         {
-            _font.Draw(
+            _font.DrawInBox(
                 _spriteBatch,
                 _world.Announcement,
-                new Vector2(ScreenWidth / 2f, banner.Center.Y),
-                1.12f,
+                banner,
+                1.08f,
                 UiTheme.WithAlpha(UiTheme.BoneWhite, textAlpha),
-                true,
-                true);
+                TextAlign.Center,
+                paddingX: 20f,
+                shadow: true);
         }
     }
 
@@ -2863,12 +2882,11 @@ public partial class Game1 : Game
                 }
 
                 Color nameColor = eliminated ? UiTheme.TextMuted : member.DisplayColor;
-                string displayName = member.Name.Length > 8 ? member.Name[..8] + "…" : member.Name;
-                _font.Draw(_spriteBatch, displayName, new Vector2(teamPanel.X + 16, y), 0.95f, nameColor, false, false);
-                _font.Draw(_spriteBatch, status, new Vector2(teamPanel.X + 150, y), 0.9f, member.Alive ? UiTheme.Green : UiTheme.TextMuted, false, false);
-                _font.Draw(_spriteBatch, ((int)Math.Max(0f, member.Health)).ToString(), new Vector2(teamPanel.X + 252, y), 1.0f, UiTheme.BoneWhite, false, false);
-                _font.Draw(_spriteBatch, member.KillCount.ToString(), new Vector2(teamPanel.X + 322, y), 1.0f, UiTheme.TarnishedGold, false, false);
-                _font.Draw(_spriteBatch, member.DeathCount.ToString(), new Vector2(teamPanel.X + 382, y), 1.0f, UiTheme.TextMuted, false, false);
+                _font.DrawFitted(_spriteBatch, member.Name, new Vector2(teamPanel.X + 16, y), 126f, 0.9f, nameColor, false, false);
+                _font.DrawFitted(_spriteBatch, status, new Vector2(teamPanel.X + 150, y), 90f, 0.88f, member.Alive ? UiTheme.Green : UiTheme.TextMuted, false, false);
+                _font.Draw(_spriteBatch, ((int)Math.Max(0f, member.Health)).ToString(), new Vector2(teamPanel.X + 252, y), 0.9f, UiTheme.BoneWhite, false, false);
+                _font.Draw(_spriteBatch, member.KillCount.ToString(), new Vector2(teamPanel.X + 322, y), 0.9f, UiTheme.TarnishedGold, false, false);
+                _font.Draw(_spriteBatch, member.DeathCount.ToString(), new Vector2(teamPanel.X + 382, y), 0.9f, UiTheme.TextMuted, false, false);
             }
         }
     }
@@ -2903,11 +2921,17 @@ public partial class Game1 : Game
             float exitAlpha = 1f - exitT;
             float alpha = enterAlpha * exitAlpha * _hudOpacity;
             float x = 24f + slideOffsetX;
-            _font.Draw(_spriteBatch, entry.KillerName, new Vector2(x, y), 0.95f, entry.KillerColor * alpha, false, true);
-            x += _font.Measure(entry.KillerName, 0.95f).X;
-            _font.Draw(_spriteBatch, " 击杀 ", new Vector2(x, y), 0.95f, UiTheme.WithAlpha(UiTheme.TextMuted, alpha), false, true);
-            x += _font.Measure(" 击杀 ", 0.95f).X;
-            _font.Draw(_spriteBatch, entry.TargetName, new Vector2(x, y), 0.95f, entry.TargetColor * alpha, false, true);
+            const float feedScale = 0.9f;
+            float maxRowWidth = MathF.Max(120f, panel.Right - 14f - x);
+            float verbWidth = _font.Measure(" 击杀 ", feedScale).X;
+            float maxNameWidth = MathF.Max(48f, (maxRowWidth - verbWidth) * 0.5f);
+            (string killerText, float killerScale) = _font.FitTextToWidth(entry.KillerName, maxNameWidth, feedScale, minScale: 0.65f);
+            _font.Draw(_spriteBatch, killerText, new Vector2(x, y), killerScale, entry.KillerColor * alpha, false, true);
+            x += _font.Measure(killerText, killerScale).X;
+            _font.Draw(_spriteBatch, " 击杀 ", new Vector2(x, y), feedScale, UiTheme.WithAlpha(UiTheme.TextMuted, alpha), false, true);
+            x += verbWidth;
+            float remainingWidth = MathF.Max(40f, panel.Right - 14f - x);
+            _font.DrawFitted(_spriteBatch, entry.TargetName, new Vector2(x, y), remainingWidth, feedScale, entry.TargetColor * alpha, false, true, minScale: 0.65f);
             y += 26;
         }
     }
@@ -2920,9 +2944,9 @@ public partial class Game1 : Game
             _pixel,
             new Rectangle(panel.X + 20, panel.Y + 6, panel.Width - 40, 2),
             UiTheme.WithAlpha(UiTheme.TarnishedGold, 0.85f));
-        _font.Draw(_spriteBatch, "游戏结束", new Vector2(ScreenWidth / 2f, 220f), 3.4f, UiTheme.TarnishedGold, true, true);
-        _font.Draw(_spriteBatch, _world.ResultMessage, new Vector2(ScreenWidth / 2f, 330f), 1.5f, UiTheme.SoulCyan, true, true);
-        _font.Draw(_spriteBatch, "按回车重新开始", new Vector2(ScreenWidth / 2f, 440f), 1.6f, UiTheme.BoneWhite, true, true);
-        _font.Draw(_spriteBatch, "按 ESC 返回主菜单", new Vector2(ScreenWidth / 2f, 500f), 1.3f, UiTheme.TextMuted, true, true);
+        _font.DrawFitted(_spriteBatch, "游戏结束", new Vector2(ScreenWidth / 2f, 220f), panel.Width - 60, 3.0f, UiTheme.TarnishedGold, true, true);
+        _font.DrawFitted(_spriteBatch, _world.ResultMessage, new Vector2(ScreenWidth / 2f, 330f), panel.Width - 60, 1.4f, UiTheme.SoulCyan, true, true);
+        _font.DrawFitted(_spriteBatch, "按回车重新开始", new Vector2(ScreenWidth / 2f, 436f), panel.Width - 60, 1.48f, UiTheme.BoneWhite, true, true);
+        _font.DrawFitted(_spriteBatch, "按 ESC 返回主菜单", new Vector2(ScreenWidth / 2f, 496f), panel.Width - 60, 1.2f, UiTheme.TextMuted, true, true);
     }
 }

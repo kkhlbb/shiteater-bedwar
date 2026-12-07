@@ -1057,10 +1057,12 @@ public sealed class UiSkin : IDisposable
             UiTheme.WithAlpha(speakerAccent, alpha));
 
         int titleTextX = textLeft + Math.Max(8, (int)MathF.Round(11f * uiScale));
-        font.Draw(
+        float titleMaxWidth = MathF.Max(40f, textRight - titleTextX);
+        font.DrawFitted(
             spriteBatch,
             speakerTitle,
             new Vector2(titleTextX, titleY),
+            titleMaxWidth,
             titleScale,
             UiTheme.WithAlpha(speakerAccent, alpha),
             centered: false,
@@ -1086,10 +1088,11 @@ public sealed class UiSkin : IDisposable
             Vector2 hintSize = font.Measure(hintText, hintScale);
             int hintHeight = Math.Max(14, (int)MathF.Ceiling(hintSize.Y));
             hintTopY = boxBounds.Bottom - padBottom - hintHeight;
-            font.Draw(
+            font.DrawFitted(
                 spriteBatch,
                 hintText,
                 new Vector2(textLeft, hintTopY),
+                textWidth,
                 hintScale,
                 UiTheme.WithAlpha(UiTheme.TextMuted, alpha * 0.92f),
                 centered: false,

@@ -1248,21 +1248,7 @@ public partial class Game1 : Game
 
     private void DrawWrappedText(string text, Vector2 position, float maxWidth, float scale, Color color, int maxLines)
     {
-        string remaining = text;
-        float lineHeight = _font.Measure("文字", scale).Y + 8f;
-        int line = 0;
-        while (remaining.Length > 0 && line < maxLines)
-        {
-            int length = remaining.Length;
-            while (length > 1 && _font.Measure(remaining[..length], scale).X > maxWidth)
-            {
-                length--;
-            }
-
-            _font.Draw(_spriteBatch, remaining[..length], position + new Vector2(0f, line * lineHeight), scale, color, false, true);
-            remaining = remaining[length..].TrimStart();
-            line++;
-        }
+        _font.DrawWrapped(_spriteBatch, text, position, maxWidth, scale, color, maxLines, lineSpacing: 4f, shadow: true, ellipsis: true);
     }
 
     private void DrawTextRightAligned(
@@ -1271,17 +1257,20 @@ public partial class Game1 : Game
         float y,
         float scale,
         Color color,
-        bool shadow)
+        bool shadow,
+        bool verticallyCentered = false,
+        float maxWidth = 0f)
     {
-        float width = _font.Measure(text, scale).X;
-        _font.Draw(
+        _font.DrawRightAligned(
             _spriteBatch,
             text,
-            new Vector2(right - width, y),
+            right,
+            y,
             scale,
             color,
-            false,
-            shadow);
+            shadow: shadow,
+            verticallyCentered: verticallyCentered,
+            maxWidth: maxWidth);
     }
 
     private void DrawPanel(Rectangle bounds, Color background, Color border)
